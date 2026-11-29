@@ -1,0 +1,419 @@
+// Kipu · presentación de entrada (20 s) con música y efectos, dibujada en vivo.
+// Canvas + Web Audio: nítida en cualquier pantalla, sin archivos de video ni de audio.
+// Se muestra cada vez que alguien ingresa con usuario y contraseña. Siempre se puede saltar.
+(function () {
+  'use strict';
+  const DUR = 20;
+  const C = {bg:'#060C19', bg2:'#0B1834', gold:'#E0B25C', gold2:'#F4D58D', blue:'#7C9CFF', blue2:'#3E63DD', ink:'#E8EDF6', muted:'#94A6C8', line:'rgba(148,170,214,.18)', ok:'#4ADE9B'};
+  const FONT = '"IBM Plex Sans", system-ui, sans-serif', MONO = '"IBM Plex Mono", ui-monospace, monospace';
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const eo = x => 1 - Math.pow(1 - x, 3);                     // ease out
+  const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const back = x => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  const lerp = (a, b, x) => a + (b - a) * x;
+  const num = v => v.toLocaleString('es-PE', {minimumFractionDigits:2, maximumFractionDigits:2});
+  function azar(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+  // Asiento de ejemplo (cuadrado): ventas 40,000 + IGV 7,200 = cobros 22,550 + por cobrar 24,650
+  const FILAS = [['10', 'Caja y bancos', 22550, 0], ['12', 'Clientes', 24650, 0], ['40', 'IGV por pagar', 0, 7200], ['70', 'Ventas', 0, 40000]];
+  const TOTAL = 47200;
+  const TEXTOS = [
+    [0.5, 3.2, 'Hace más de 500 años, los incas llevaban sus cuentas con nudos: el quipu.'],
+    [3.5, 7.1, 'Cada nudo era un número. Cada cuerda, una cuenta.'],
+    [7.5, 11.0, 'Hoy, esa misma precisión vive en Kipu.'],
+    [11.4, 15.0, 'Libros contables, compras, ventas y planilla de obra, en un solo lugar.'],
+    [15.4, 17.9, 'Cada cifra cuadra. Cada semana, a tiempo.']];
+  const MODS = [
+    {t:11.5, tit:'Libros contables', sub:'Diario, mayor y balance', tipo:'libro'},
+    {t:12.8, tit:'Compras y ventas', sub:'Registros con IGV', tipo:'barras'},
+    {t:14.1, tit:'Planilla de obra', sub:'Construcción civil 2026', tipo:'boleta'}];
+
+  // ---------- geometría del quipu (depende del tamaño) ----------
+  function armar(W, H) {
+    const r = azar(7), port = H > W * 1.1, n = port ? 9 : 13;
+    const x0 = W * .1, x1 = W * .9, yTop = H * (port ? .2 : .2), sag = H * .035;
+    const cuerdas = [], nudos = [], cols = [C.gold, C.blue, C.ink, C.gold2, C.blue];
+    for (let i = 0; i < n; i++) {
+      const u = (i + .5) / n, x = lerp(x0, x1, u), y = yTop + sag * Math.sin(Math.PI * u);
+      const len = H * (port ? .3 : .38) * (.65 + r() * .35), t = 3.3 + i * (3.0 / n), col = cols[i % cols.length];
+      cuerdas.push({x, y, len, t, col, fase:r() * 6});
+      const k = 2 + (r() < .4 ? 1 : 0);
+      for (let j = 0; j < k; j++) nudos.push({c:i, pos:.25 + j * (.6 / k) + r() * .08, cuenta:1 + Math.floor(r() * 4), t:t + .25 + j * .32, col, fila:(i + j) % FILAS.length, nota:j});
+    }
+    // tabla (libro diario)
+    const tw = Math.min(W * .88, 660), tx = (W - tw) / 2, rh = Math.min(Math.max(H * .062, 34), 50), ty = H * (port ? .26 : .22);
+    const colX = [tx + 14, tx + tw * (port ? .72 : .58), tx + tw - 14];
+    return {port, x0, x1, yTop, sag, cuerdas, nudos, tw, tx, rh, ty, colX};
+  }
+
+  // ---------- dibujo ----------
+  function fondo(g, W, H, t) {
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    const a = g.createRadialGradient(W * .72, H * .1, 0, W * .72, H * .1, Math.max(W, H) * .75);
+    a.addColorStop(0, 'rgba(30,70,160,.55)'); a.addColorStop(1, 'rgba(6,12,25,0)'); g.fillStyle = a; g.fillRect(0, 0, W, H);
+    const b = g.createRadialGradient(W * .1, H * .95, 0, W * .1, H * .95, Math.max(W, H) * .6);
+    b.addColorStop(0, 'rgba(60,40,140,.4)'); b.addColorStop(1, 'rgba(6,12,25,0)'); g.fillStyle = b; g.fillRect(0, 0, W, H);
+    // polvo dorado
+    const r = azar(3);
+    for (let i = 0; i < 70; i++) {
+      const x = r() * W, y = (r() * H - t * (6 + r() * 14)) % H, s = .6 + r() * 1.6, al = .15 + .35 * Math.abs(Math.sin(t * .8 + i));
+      g.fillStyle = `rgba(224,178,92,${al * .5})`; g.beginPath(); g.arc(x, y < 0 ? y + H : y, s, 0, 7); g.fill();
+    }
+  }
+  function brillo(g, x, y, r, col, al) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = al; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+  function texto(g, s, x, y, size, col, peso = 500, al = 'center', fam = FONT) {
+    g.font = `${peso} ${size}px ${fam}`; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(s, x, y);
+  }
+  function envolver(g, s, maxW) {
+    const ps = s.split(' '), ls = []; let l = '';
+    for (const p of ps) { const k = l ? l + ' ' + p : p; if (g.measureText(k).width > maxW && l) { ls.push(l); l = p; } else l = k; }
+    if (l) ls.push(l); return ls;
+  }
+  function posNudo(G, k, t) {
+    const c = G.cuerdas[k.c], sw = Math.sin(t * 1.3 + c.fase) * 3 * k.pos;
+    return [c.x + sw, c.y + 10 + c.len * k.pos];
+  }
+  function celda(G, f) {
+    const fila = FILAS[f], y = G.ty + G.rh * (f + 1.5);
+    return [fila[2] ? G.colX[1] - 8 : G.colX[2] - 8, y];
+  }
+
+  function cuadro(g, G, W, H, t, nombre) {
+    fondo(g, W, H, t);
+    const u = Math.min(W, H) / 100;
+
+    // 1) cuerda principal y cuerdas colgantes (0 – 8.4 s)
+    const fQ = 1 - seg(t, 7.3, 8.4);
+    if (fQ > 0) {
+      const p = eio(seg(t, .3, 2.4));
+      g.globalAlpha = fQ; g.lineCap = 'round';
+      g.strokeStyle = C.gold; g.lineWidth = Math.max(2.5, u * .55); g.shadowColor = C.gold; g.shadowBlur = 14;
+      g.beginPath();
+      for (let i = 0; i <= 60 * p; i++) { const v = i / 60, x = lerp(G.x0 - W * .04, G.x1 + W * .04, v), y = G.yTop + G.sag * Math.sin(Math.PI * v) - 4; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke(); g.shadowBlur = 0;
+      if (p > 0 && p < 1) brillo(g, lerp(G.x0 - W * .04, G.x1 + W * .04, p), G.yTop + G.sag * Math.sin(Math.PI * p) - 4, 40, 'rgba(244,213,141,.9)', 1);
+      for (const c of G.cuerdas) {
+        const d = eo(seg(t, c.t, c.t + .9)); if (!d) continue;
+        const sw = Math.sin(t * 1.3 + c.fase) * 3;
+        g.strokeStyle = c.col; g.globalAlpha = fQ * .75; g.lineWidth = Math.max(1.4, u * .28);
+        g.beginPath(); g.moveTo(c.x, c.y); g.quadraticCurveTo(c.x + sw * .5, c.y + c.len * d * .5, c.x + sw, c.y + c.len * d); g.stroke();
+        g.globalAlpha = fQ; g.fillStyle = C.gold2; g.beginPath(); g.arc(c.x, c.y, Math.max(2.5, u * .55), 0, 7); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    // nudos: aparecen, luego vuelan a la tabla y se vuelven cifras
+    for (const k of G.nudos) {
+      const a = eo(seg(t, k.t, k.t + .35)); if (!a) continue;
+      const vu = eio(seg(t, 7.4 + k.c * .04 + k.nota * .06, 8.7 + k.c * .04));
+      if (vu >= 1) continue;
+      const [x0, y0] = posNudo(G, k, t), [x1, y1] = celda(G, k.fila);
+      const x = lerp(x0, x1, vu), y = lerp(y0, y1, vu) - Math.sin(vu * Math.PI) * H * .06;
+      const rad = Math.max(3, u * .85) * back(a) * (1 - vu * .6);
+      for (let j = 0; j < (vu > .2 ? 1 : k.cuenta); j++) {
+        const yy = y + j * rad * 2.3;
+        brillo(g, x, yy, rad * 4, k.col === C.blue ? 'rgba(124,156,255,.7)' : 'rgba(224,178,92,.7)', .55 * a);
+        g.fillStyle = k.col; g.beginPath(); g.arc(x, yy, rad, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(x - rad * .3, yy - rad * .3, rad * .35, 0, 7); g.fill();
+      }
+    }
+
+    // 2) libro diario (7.6 – 11.6 s)
+    const fT = seg(t, 7.6, 8.5) * (1 - seg(t, 11.0, 11.7));
+    if (fT > 0) {
+      g.globalAlpha = fT; const {tx, ty, tw, rh, colX} = G, fs = Math.max(11, Math.min(rh * .36, 17, tw / 27));
+      const subir = (1 - eo(seg(t, 7.6, 8.6))) * 14;
+      g.translate(0, subir);
+      rr(g, tx, ty, tw, rh * 6.2, 14); g.fillStyle = 'rgba(15,26,48,.72)'; g.fill(); g.strokeStyle = 'rgba(148,170,214,.22)'; g.lineWidth = 1; g.stroke();
+      texto(g, 'Cuenta', colX[0], ty + rh * .55, fs * .85, C.muted, 500, 'left');
+      texto(g, 'Debe', colX[1], ty + rh * .55, fs * .85, C.muted, 500, 'right');
+      texto(g, 'Haber', colX[2], ty + rh * .55, fs * .85, C.muted, 500, 'right');
+      g.fillStyle = C.line; g.fillRect(tx, ty + rh * 1.05, tw, 1);
+      const cnt = eo(seg(t, 8.6, 10.6));
+      FILAS.forEach((f, i) => {
+        const y = ty + rh * (i + 1.6), ap = seg(t, 8.0 + i * .12, 8.6 + i * .12);
+        g.globalAlpha = fT * ap;
+        texto(g, f[0], colX[0], y, fs, C.gold, 500, 'left', MONO);
+        texto(g, f[1], colX[0] + fs * 2.4, y, fs, C.ink, 500, 'left');
+        texto(g, f[2] ? num(f[2] * cnt) : '', colX[1], y, fs, C.ink, 500, 'right', MONO);
+        texto(g, f[3] ? num(f[3] * cnt) : '', colX[2], y, fs, C.ink, 500, 'right', MONO);
+      });
+      g.globalAlpha = fT;
+      g.fillStyle = 'rgba(224,178,92,.5)'; g.fillRect(tx + 12, ty + rh * 5.15, (tw - 24) * eo(seg(t, 10.2, 10.8)), 1.5);
+      const tot = seg(t, 10.3, 10.8);
+      g.globalAlpha = fT * tot;
+      texto(g, 'Total', colX[0], ty + rh * 5.65, fs, C.ink, 600, 'left');
+      texto(g, num(TOTAL * cnt), colX[1], ty + rh * 5.65, fs, C.gold2, 600, 'right', MONO);
+      texto(g, num(TOTAL * cnt), colX[2], ty + rh * 5.65, fs, C.gold2, 600, 'right', MONO);
+      g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1;
+    }
+
+    // 3) módulos (11.4 – 15.6 s)
+    const fM = seg(t, 11.3, 11.6) * (1 - seg(t, 15.0, 15.6));
+    if (fM > 0) {
+      const port = G.port, cw = port ? Math.min(W * .84, 420) : Math.min(W * .27, 300), ch = port ? Math.min(H * .16, 150) : Math.min(H * .36, 250), gap = port ? H * .025 : W * .025;
+      const totW = port ? cw : cw * 3 + gap * 2, totH = port ? ch * 3 + gap * 2 : ch;
+      const bx = (W - totW) / 2, by = port ? H * .2 : (H - totH) / 2 - H * .04;
+      MODS.forEach((m, i) => {
+        const a = seg(t, m.t, m.t + .7); if (!a) return;
+        const e = back(a), x = port ? bx : bx + i * (cw + gap), y = port ? by + i * (ch + gap) : by;
+        const dx = port ? (1 - e) * W * .6 : 0, dy = port ? 0 : (1 - e) * H * .25;
+        g.save(); g.globalAlpha = fM * clamp(a * 2); g.translate(x + dx, y + dy);
+        const gr = g.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, 'rgba(32,52,100,.85)'); gr.addColorStop(1, 'rgba(14,24,46,.85)');
+        rr(g, 0, 0, cw, ch, 16); g.fillStyle = gr; g.fill();
+        const bd = g.createLinearGradient(0, 0, cw, ch); bd.addColorStop(0, 'rgba(244,213,141,.7)'); bd.addColorStop(.5, 'rgba(124,156,255,.25)'); bd.addColorStop(1, 'rgba(124,156,255,.05)');
+        g.strokeStyle = bd; g.lineWidth = 1.2; g.stroke();
+        const fs = Math.max(14, Math.min(cw * (G.port ? .05 : .07), 20)), pad = Math.max(14, cw * .06);
+        texto(g, m.tit, pad, pad + fs * .6, fs, C.ink, 600, 'left');
+        texto(g, m.sub, pad, pad + fs * 1.85, fs * .72, C.muted, 400, 'left');
+        const vx = port ? cw * .6 : pad, vy = port ? pad * 1.2 : ch * .45, vw = port ? cw * .4 - pad : cw - pad * 2, vh = port ? ch - pad * 2 : ch * .55 - pad;
+        mini(g, m.tipo, vx, vy, vw, vh, seg(t, m.t + .3, m.t + 1.5));
+        g.restore();
+      });
+    }
+
+    // 4) cuadre final (15.4 – 18.4 s)
+    const fB = seg(t, 15.3, 15.8) * (1 - seg(t, 17.9, 18.5));
+    if (fB > 0) {
+      g.globalAlpha = fB;
+      const cx = W / 2, cy = H * (G.port ? .4 : .42), fs = Math.max(26, Math.min(W * .06, 58)), sep = Math.min(W * .22, 230), c = eo(seg(t, 15.4, 16.3));
+      texto(g, 'Debe', cx - sep, cy - fs * 1.15, fs * .36, C.muted, 500);
+      texto(g, 'Haber', cx + sep, cy - fs * 1.15, fs * .36, C.muted, 500);
+      texto(g, num(TOTAL * c), cx - sep, cy, G.port ? fs * .62 : fs * .8, C.ink, 600, 'center', FONT);
+      texto(g, num(TOTAL * c), cx + sep, cy, G.port ? fs * .62 : fs * .8, C.ink, 600, 'center', FONT);
+      texto(g, '=', cx, cy, fs * .8, C.gold, 400);
+      const k = eo(seg(t, 16.2, 16.9));
+      if (k > 0) {
+        const r = fs * .9, yy = cy + fs * 1.55;
+        brillo(g, cx, yy, r * 3, 'rgba(74,222,155,.45)', k);
+        g.strokeStyle = C.ok; g.lineWidth = Math.max(3, fs * .09); g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.arc(cx, yy, r * .7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
+        const q = seg(t, 16.5, 17.0);
+        if (q > 0) { g.beginPath(); const p1 = [cx - r * .32, yy + r * .02], p2 = [cx - r * .08, yy + r * .26], p3 = [cx + r * .36, yy - r * .24];
+          g.moveTo(...p1); if (q < .4) g.lineTo(lerp(p1[0], p2[0], q / .4), lerp(p1[1], p2[1], q / .4)); else { g.lineTo(...p2); const w = (q - .4) / .6; g.lineTo(lerp(p2[0], p3[0], w), lerp(p2[1], p3[1], w)); } g.stroke(); }
+        g.globalAlpha = fB * seg(t, 16.7, 17.2);
+        texto(g, 'Cuadra', cx, yy + r * 1.25, fs * .4, C.ok, 600);
+      }
+      g.globalAlpha = 1;
+    }
+
+    // 5) logo y bienvenida (18 – 20 s)
+    const fL = seg(t, 18.0, 18.5);
+    if (fL > 0) {
+      const cx = W / 2, cy = H * .42, s = Math.min(W, H) * .2, a = eo(seg(t, 18.0, 18.9));
+      brillo(g, cx, cy, s * 2.4, 'rgba(224,178,92,.35)', a);
+      g.save(); g.translate(cx - s / 2, cy - s / 2);
+      rr(g, 0, 0, s, s, s * .24); const gr = g.createLinearGradient(0, 0, s, s); gr.addColorStop(0, '#1B2F63'); gr.addColorStop(1, '#0A1430');
+      g.globalAlpha = a; g.fillStyle = gr; g.fill(); g.strokeStyle = 'rgba(244,213,141,.55)'; g.lineWidth = 1.5; g.stroke();
+      // trazo del logo: cuerda y tres cuerdas con nudos (mismo dibujo del ícono de la app)
+      const k = s / 24, d = eio(seg(t, 18.1, 19.0));
+      g.strokeStyle = C.gold2; g.lineWidth = 1.9 * k; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(3 * k, 5 * k); g.lineTo(lerp(3, 21, d) * k, 5 * k); g.stroke();
+      [[7, 14], [12, 18], [17, 12]].forEach(([x, y2], i) => { const e = eo(seg(t, 18.4 + i * .1, 19.1 + i * .1)); if (!e) return;
+        g.beginPath(); g.moveTo(x * k, 5 * k); g.lineTo(x * k, lerp(5, y2, e) * k); g.stroke(); });
+      g.fillStyle = C.gold2; [[7, 9], [12, 10], [12, 14], [17, 9]].forEach(([x, y], i) => { const e = back(seg(t, 18.8 + i * .08, 19.2 + i * .08)); if (e > 0) { g.beginPath(); g.arc(x * k, y * k, 1.5 * k * e, 0, 7); g.fill(); } });
+      g.restore();
+      const w = eo(seg(t, 18.5, 19.2));
+      g.globalAlpha = w;
+      texto(g, 'Kipu', cx, cy + s * .95 + (1 - w) * 12, Math.max(34, s * .42), C.ink, 700);
+      texto(g, 'Contabilidad y planillas', cx, cy + s * 1.38 + (1 - w) * 12, Math.max(14, s * .13), C.muted, 500);
+      const n = nombre(); const b = seg(t, 19.0, 19.5);
+      if (n && b) { g.globalAlpha = b; texto(g, 'Bienvenido, ' + n.split(' ')[0], cx, cy + s * 1.8, Math.max(15, s * .14), C.gold2, 500); }
+      g.globalAlpha = 1;
+    }
+
+    // subtítulos
+    for (const [a, b, s] of TEXTOS) {
+      const v = seg(t, a, a + .45) * (1 - seg(t, b - .4, b)); if (!v) continue;
+      const fs = Math.max(15, Math.min(W * .042, 24)); g.font = `500 ${fs}px ${FONT}`;
+      const ls = envolver(g, s, Math.min(W * .86, 720)), y0 = H * (G.port ? .82 : .85) - (ls.length - 1) * fs * .7 + (1 - v) * 8;
+      g.globalAlpha = v; ls.forEach((l, i) => texto(g, l, W / 2, y0 + i * fs * 1.4, fs, C.ink, 500)); g.globalAlpha = 1;
+    }
+    // barra de avance
+    g.fillStyle = 'rgba(148,170,214,.14)'; g.fillRect(0, H - 3, W, 3);
+    const pg = g.createLinearGradient(0, 0, W, 0); pg.addColorStop(0, C.gold); pg.addColorStop(1, C.blue);
+    g.fillStyle = pg; g.fillRect(0, H - 3, W * clamp(t / DUR), 3);
+  }
+
+  function mini(g, tipo, x, y, w, h, p) {
+    g.save(); g.translate(x, y);
+    if (tipo === 'libro') {
+      for (let i = 0; i < 4; i++) { const a = seg(p, i * .15, i * .15 + .4), yy = h * (.15 + i * .24);
+        g.fillStyle = 'rgba(148,170,214,.35)'; g.fillRect(0, yy, w * .3 * a, 4);
+        g.fillStyle = i % 2 ? 'rgba(224,178,92,.8)' : 'rgba(124,156,255,.8)'; g.fillRect(w * (i % 2 ? .78 : .5), yy, w * .2 * a, 4); }
+    } else if (tipo === 'barras') {
+      const v = [.45, .7, .55, .9, .75, 1]; v.forEach((q, i) => { const a = eo(seg(p, i * .08, i * .08 + .5)), bw = w / v.length * .62, bh = h * q * a;
+        const gr = g.createLinearGradient(0, h - bh, 0, h); gr.addColorStop(0, '#9DB4FF'); gr.addColorStop(1, '#3E63DD');
+        g.fillStyle = gr; rr(g, i * w / v.length, h - bh, bw, bh, 3); g.fill(); });
+    } else {
+      const a = eo(seg(p, 0, .5)); g.globalAlpha *= a;
+      rr(g, 0, 0, w, h, 8); g.fillStyle = 'rgba(232,237,246,.92)'; g.fill();
+      g.fillStyle = 'rgba(6,12,25,.25)'; for (let i = 0; i < 3; i++) g.fillRect(w * .1, h * (.18 + i * .16), w * (.5 - i * .1), 3);
+      const fs = Math.max(10, Math.min(h * .2, 15));
+      texto(g, 'Neto', w * .1, h * .78, fs * .8, '#3B4A66', 500, 'left');
+      texto(g, 'S/ ' + num(732.10 * eo(seg(p, .3, 1))), w * .9, h * .78, fs, '#0B1834', 700, 'right', MONO);
+    }
+    g.restore();
+  }
+
+  // ---------- sonido ----------
+  let AC = null;
+  function preparar() {   // se llama dentro del toque en "Ingresar": así el navegador permite el sonido
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state !== 'running') AC.resume();
+      const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(0);
+    } catch (e) { AC = null; }
+  }
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  function ruido(ac, seg) { const b = ac.createBuffer(1, ac.sampleRate * seg, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function impulso(ac, seg) { const n = ac.sampleRate * seg, b = ac.createBuffer(2, n, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } return b; }
+
+  function partitura(ac, G) {
+    const t0 = ac.currentTime + .08;
+    const master = ac.createGain(), comp = ac.createDynamicsCompressor();
+    master.gain.value = .9; comp.threshold.value = -14; comp.ratio.value = 3; master.connect(comp).connect(ac.destination);
+    const rev = ac.createConvolver(), revG = ac.createGain(); rev.buffer = impulso(ac, 3); revG.gain.value = .32; rev.connect(revG).connect(master);
+    const dl = ac.createDelay(1), fb = ac.createGain(), dlG = ac.createGain(); dl.delayTime.value = .33; fb.gain.value = .3; dlG.gain.value = .22;
+    dl.connect(fb).connect(dl); dl.connect(dlG).connect(master);
+    const NB = ruido(ac, 2);
+    const env = (gn, t, a, peak, d) => { gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(peak, t + a); gn.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
+
+    // colchón armónico: Re menor → Si bemol → Fa → Do → Re mayor
+    const acordes = [[0, 7.5, [50, 57, 62, 65]], [7.3, 11.5, [46, 53, 58, 62]], [11.3, 15.5, [53, 57, 60, 65]], [15.3, 18.3, [48, 55, 60, 64]], [18.1, 21, [50, 57, 62, 66, 69]]];
+    acordes.forEach(([a, b, notas], ci) => {
+      const ta = t0 + a, tb = t0 + b, lp = ac.createBiquadFilter(), g = ac.createGain();
+      lp.type = 'lowpass'; lp.Q.value = .7; lp.frequency.setValueAtTime(500, ta); lp.frequency.linearRampToValueAtTime(ci === 4 ? 2600 : 1500, tb);
+      g.gain.setValueAtTime(0, ta); g.gain.linearRampToValueAtTime(ci === 4 ? .9 : .75, ta + 1.2); g.gain.setValueAtTime(ci === 4 ? .9 : .75, tb - 1); g.gain.linearRampToValueAtTime(0, tb);
+      lp.connect(g); g.connect(master); g.connect(rev);
+      notas.forEach(m => [-7, 7].forEach(cent => { const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = cent; og.gain.value = .028; o.connect(og).connect(lp); o.start(ta); o.stop(tb + .1); }));
+      const sub = ac.createOscillator(), sg = ac.createGain(); sub.type = 'sine'; sub.frequency.value = hz(notas[0] - 12);
+      sg.gain.setValueAtTime(0, ta); sg.gain.linearRampToValueAtTime(.16, ta + 1); sg.gain.setValueAtTime(.16, tb - 1); sg.gain.linearRampToValueAtTime(0, tb);
+      sub.connect(sg).connect(master); sub.start(ta); sub.stop(tb + .1);
+    });
+    // cuerda principal: brillo que recorre
+    { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 6;
+      bp.frequency.setValueAtTime(800, t0 + .3); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 2.4); g.gain.setValueAtTime(0, t0 + .3); g.gain.linearRampToValueAtTime(.06, t0 + 1.2); g.gain.linearRampToValueAtTime(0, t0 + 2.6);
+      n.connect(bp).connect(g); g.connect(master); g.connect(rev); n.start(t0 + .3); n.stop(t0 + 2.7); }
+    // nudos: pulsos en pentatónica de Re
+    const PENTA = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84];
+    G.nudos.forEach((k, i) => {
+      const t = t0 + k.t, m = PENTA[(k.c + k.nota * 2) % PENTA.length], o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = hz(m); o2.type = 'sine'; o2.frequency.value = hz(m + 12);
+      env(g, t, .004, .07, .9); o.connect(g); o2.connect(g); g.connect(master); g.connect(dl); g.connect(rev);
+      o.start(t); o2.start(t); o.stop(t + 1); o2.stop(t + 1);
+    });
+    // nudos que vuelan: barrido
+    whoosh(ac, NB, master, rev, t0 + 7.4, 1.4, 200, 2400, .12);
+    // cifras que cuentan: tic-tac
+    for (let t = 8.6; t < 10.6; t += .065) { const s = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = NB; hp.type = 'highpass'; hp.frequency.value = 4200;
+      env(g, t0 + t, .001, .05 * (1 - (t - 8.6) / 2.4), .03); s.connect(hp).connect(g).connect(master); s.start(t0 + t, Math.random(), .05); }
+    campana(ac, master, rev, t0 + 10.35, [74, 81], .08);
+    // módulos que entran
+    MODS.forEach(m => { whoosh(ac, NB, master, rev, t0 + m.t - .25, .9, 300, 3200, .16); golpe(ac, master, t0 + m.t + .35, 90, .18); });
+    // subida y cuadre
+    whoosh(ac, NB, master, rev, t0 + 14.9, 1.2, 150, 1500, .1);
+    golpe(ac, master, t0 + 16.2, 110, .5); campana(ac, master, rev, t0 + 16.55, [74, 78, 81, 86], .1);
+    whoosh(ac, NB, master, rev, t0 + 17.2, 1.1, 200, 6000, .12);
+    // final: impacto y arpegio
+    golpe(ac, master, t0 + 18.1, 70, .7);
+    [62, 66, 69, 74, 78, 81].forEach((m, i) => campana(ac, master, rev, t0 + 18.25 + i * .09, [m], .07));
+    master.gain.setValueAtTime(.9, t0 + 19.2); master.gain.linearRampToValueAtTime(0, t0 + 20.2);
+    return {apagar(rapido) { const n = ac.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); },
+      silencio(on) { const n = ac.currentTime; comp.disconnect(); if (!on) comp.connect(ac.destination); }};
+  }
+  function whoosh(ac, NB, out, rev, t, d, f0, f1, peak) {
+    const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = NB; s.loop = true; bp.type = 'bandpass'; bp.Q.value = .9;
+    bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + d * .75);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + d * .6); g.gain.linearRampToValueAtTime(0, t + d);
+    s.connect(bp).connect(g); g.connect(out); g.connect(rev); s.start(t); s.stop(t + d + .05);
+  }
+  function golpe(ac, out, t, f, peak) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * 1.8, t); o.frequency.exponentialRampToValueAtTime(f * .45, t + .45);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + 1.1);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 1.2);
+  }
+  function campana(ac, out, rev, t, notas, peak) {
+    notas.forEach(m => [1, 2.76, 5.4].forEach((r, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz(m) * r;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak / (i * 2 + 1), t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4 / (i + 1));
+      o.connect(g); g.connect(out); g.connect(rev); o.start(t); o.stop(t + 2.5); }));
+  }
+
+  // ---------- reproductor ----------
+  let DPR = 1, activo = null;
+  const CSS = `#intro{position:fixed;inset:0;z-index:9999;background:#060C19;opacity:1;transition:opacity .6s ease}
+#intro.fuera{opacity:0}#intro canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#intro .i-ctl{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));display:flex;gap:8px;z-index:2}
+#intro .i-btn{height:36px;min-width:36px;padding:0 14px;border-radius:999px;border:0;background:rgba(15,26,48,.6);color:#E8EDF6;font:500 14px ${FONT};
+  box-shadow:0 0 0 1px rgba(148,170,214,.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#intro .i-btn:hover{background:rgba(32,52,100,.75)}#intro .i-btn:active{transform:scale(.97)}
+#intro .i-btn:focus-visible{outline:2px solid #7C9CFF;outline-offset:2px}#intro .i-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#intro .i-tap{position:absolute;inset:0;display:grid;place-items:center;z-index:3;background:radial-gradient(600px 400px at 50% 45%,rgba(30,70,160,.45),transparent 70%)}
+#intro .i-tap button{display:flex;flex-direction:column;align-items:center;gap:14px;background:none;border:0;color:#E8EDF6;font:600 18px ${FONT};cursor:pointer}
+#intro .i-tap span.k{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#E0B25C,#7C9CFF);box-shadow:0 0 40px rgba(224,178,92,.45);animation:iPulso 1.6s ease-in-out infinite}
+#intro .i-tap svg{width:32px;height:32px;fill:#060C19;margin-left:4px}#intro .i-tap small{font-weight:400;font-size:14px;color:#94A6C8}
+@keyframes iPulso{50%{transform:scale(1.07);box-shadow:0 0 60px rgba(224,178,92,.6)}}
+#intro .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){#intro .i-tap span.k{animation:none}}`;
+  const ICO_ON = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+  const ICO_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+
+  function reproducir(nombre) {
+    if (activo) return activo.promesa;
+    const getNombre = typeof nombre === 'function' ? nombre : () => nombre || '';
+    if (!document.getElementById('introCss')) { const s = document.createElement('style'); s.id = 'introCss'; s.textContent = CSS; document.head.appendChild(s); }
+    const el = document.createElement('div'); el.id = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Presentación de Kipu');
+    el.innerHTML = `<canvas aria-hidden="true"></canvas><p class="sr" aria-live="polite"></p>
+      <div class="i-ctl"><button type="button" class="i-btn" data-i="son" aria-label="Silenciar" aria-pressed="false">${ICO_ON}</button><button type="button" class="i-btn" data-i="saltar">Saltar</button></div>`;
+    document.body.appendChild(el);
+    const cv = el.querySelector('canvas'), g = cv.getContext('2d'), sr = el.querySelector('.sr');
+    let W = 0, H = 0, G = null, inicio = 0, raf = 0, audio = null, mudo = false, ultTxt = -1, terminado = false, resolver;
+    const promesa = new Promise(r => resolver = r);
+    const medir = () => { DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; G = armar(W, H); g.setTransform(DPR, 0, 0, DPR, 0, 0); };
+    medir(); addEventListener('resize', medir);
+    function bucle(ahora) {
+      const t = inicio ? (ahora - inicio) / 1000 : 0;
+      g.setTransform(DPR, 0, 0, DPR, 0, 0); cuadro(g, G, W, H, Math.min(t, DUR), getNombre);
+      const i = TEXTOS.findIndex(([a, b]) => t >= a && t < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
+      if (t >= DUR - .5) return cerrar(false);
+      raf = requestAnimationFrame(bucle);
+    }
+    function arrancar() {
+      try { if (AC && AC.state === 'running') audio = partitura(AC, G); } catch (e) { audio = null; }
+      inicio = performance.now() + 80; raf = requestAnimationFrame(bucle);
+      el.querySelector('[data-i="saltar"]').focus({preventScroll:true});
+    }
+    function cerrar(rapido) {
+      if (terminado) return; terminado = true; cancelAnimationFrame(raf);
+      if (audio) audio.apagar(rapido);
+      el.classList.add('fuera'); removeEventListener('resize', medir); removeEventListener('keydown', tecla, true);
+      setTimeout(() => { el.remove(); activo = null; resolver(); }, 620);
+    }
+    function tecla(e) { if (e.key === 'Escape') { e.preventDefault(); cerrar(true); } if (e.key === 'Tab') { e.preventDefault(); const bs = [...el.querySelectorAll('button')]; const i = bs.indexOf(document.activeElement); bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus(); } }
+    addEventListener('keydown', tecla, true);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      if (b.dataset.i === 'saltar') cerrar(true);
+      if (b.dataset.i === 'son') { mudo = !mudo; b.innerHTML = mudo ? ICO_OFF : ICO_ON; b.setAttribute('aria-pressed', String(mudo)); b.setAttribute('aria-label', mudo ? 'Activar sonido' : 'Silenciar'); if (audio) audio.silencio(mudo); }
+      if (b.dataset.i === 'tocar') { preparar(); el.querySelector('.i-tap').remove(); setTimeout(arrancar, 60); }
+    });
+    activo = {promesa, cerrar};
+    // Si el navegador no dejó iniciar el sonido con el toque de "Ingresar", se pide un toque más
+    const listo = () => AC && AC.state === 'running';
+    Promise.race([AC ? AC.resume().catch(() => {}) : Promise.resolve(), new Promise(r => setTimeout(r, 350))]).then(() => {
+      if (terminado) return;
+      if (listo()) return arrancar();
+      g.setTransform(DPR, 0, 0, DPR, 0, 0); fondo(g, W, H, 0);
+      const tap = document.createElement('div'); tap.className = 'i-tap';
+      tap.innerHTML = `<button type="button" data-i="tocar"><span class="k"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></span>Toca para comenzar<small>Presentación de Kipu con sonido · 20 s</small></button>`;
+      el.appendChild(tap); tap.querySelector('button').focus({preventScroll:true});
+    });
+    return promesa;
+  }
+  window.kipuIntro = {preparar, reproducir, saltar() { if (activo) activo.cerrar(true); }, activa: () => !!activo};
+})();

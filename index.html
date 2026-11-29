@@ -255,6 +255,11 @@ html.vt-tema::view-transition-new(root){animation:revelar calc(var(--spring-ms,5
 .alerts li{display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line)}
 .alerts li:last-child{border-bottom:0}
 .alerts li span{flex:1;min-width:0}
+.alerts li span.pill{flex:none}
+td.who .avatar{margin-right:9px;vertical-align:middle}
+.stats.s4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.stats.s4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.avatar.cP{background:linear-gradient(135deg,#E0B25C,#F4D58D);color:#2A1C04}.avatar.cF{background:linear-gradient(135deg,#0B5E83,#127FA6);color:#fff}.avatar.cE{background:var(--grad);color:var(--accent-ink)}
 @keyframes pop{from{opacity:0;transform:scale(.97) translateY(4px)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -348,6 +353,49 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 .emp-card.nueva .emp-mono{background:rgba(124,156,255,.14);color:#BFD0FF}
 .acc-inst{width:100%;margin-top:10px;color:#BFD0FF}
 .pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+
+/* ---- Pulido visual: encabezados con identidad, entradas escalonadas, brillo y profundidad ---- */
+.head{align-items:center;gap:12px 14px}
+.head .h-ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--grad);color:var(--accent-ink);box-shadow:var(--brillo)}
+.head .h-ic .ic{width:22px;height:22px;stroke-width:1.8}
+.head .h-txt{min-width:0;flex:1 1 280px}
+.head .h-sec{display:block;font-size:12.5px;font-weight:500;color:var(--gold-ink);margin-bottom:1px}
+.head h1{font-size:24px}
+@media (max-width:600px){.head .h-ic{width:40px;height:40px;border-radius:11px}.head .h-ic .ic{width:19px;height:19px}.head h1{font-size:20px}.head .h-txt{flex-basis:200px}.head .actions{margin-left:0;width:100%}}
+/* Indicadores: franja con acento superior */
+.stats{position:relative}
+.stats::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:var(--grad);z-index:1}
+/* Entrada escalonada al cambiar de módulo (una sola coreografía, luego quieto) */
+#view.entra > *{animation:entra .6s var(--spring,cubic-bezier(.23,1,.32,1)) both;animation-delay:calc(var(--i,0) * 55ms)}
+@keyframes entra{from{opacity:0;transform:translateY(14px)}}
+#view.entra .vb-b{animation:crece .9s var(--spring,cubic-bezier(.23,1,.32,1)) both .3s;transform-origin:bottom}
+@keyframes crece{from{transform:scaleY(0)}}
+#view.entra .bar{animation:creceX .9s var(--spring,cubic-bezier(.23,1,.32,1)) both .3s;transform-origin:left;transform-box:fill-box}
+@keyframes creceX{from{transform:scaleX(0)}}
+@keyframes vt-in{from{opacity:0}}
+/* Botón principal: destello al pasar el cursor */
+.btn.primary{position:relative;overflow:hidden;isolation:isolate}
+.btn.primary::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.32) 50%,transparent 70%);transform:translateX(-130%);transition:transform .7s var(--ease)}
+.btn.primary:hover::after{transform:translateX(130%)}
+/* Menú lateral: el módulo activo brilla en dorado */
+.side .nav-ind{background:linear-gradient(90deg,rgba(224,178,92,.20),rgba(124,156,255,.10) 70%,rgba(124,156,255,.04))!important;box-shadow:inset 2px 0 0 var(--gold),0 6px 18px -10px rgba(224,178,92,.55)!important}
+/* Tablas: la fila bajo el cursor se marca con una línea de acento */
+tbody tr{transition:background-color .12s}
+tbody tr:hover > td{background:color-mix(in srgb,var(--accent-soft) 55%,var(--surface))}
+tbody tr:hover > td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+table.stick tbody tr:hover td:first-child{background:color-mix(in srgb,var(--accent-soft) 55%,var(--surface));box-shadow:inset 3px 0 0 var(--accent),inset -1px 0 0 var(--line)}
+th{background:linear-gradient(180deg,var(--surface-2),color-mix(in srgb,var(--surface-2) 70%,var(--surface)))}
+/* Tarjetas: superficie con profundidad sutil */
+.card{background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface) 90%,var(--surface-2)))}
+/* Ventanas: franja de color arriba */
+.modal::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--grad);border-radius:14px 14px 0 0;z-index:3;pointer-events:none}
+.modal header h2{font-size:18px}
+/* Avisos con acento dorado */
+.toast{box-shadow:inset 3px 0 0 var(--gold),var(--shadow)}
+/* Estados vacíos con un quipu */
+.empty::before{content:"";display:block;width:56px;height:56px;margin:0 auto 12px;opacity:.9;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C9A04F' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M3 5h18M7 5v9M12 5v13M17 5v7'/%3E%3Ccircle cx='7' cy='9' r='1.1' fill='%23C9A04F'/%3E%3Ccircle cx='12' cy='10' r='1.1' fill='%23C9A04F'/%3E%3Ccircle cx='12' cy='14' r='1.1' fill='%23C9A04F'/%3E%3Ccircle cx='17' cy='9' r='1.1' fill='%23C9A04F'/%3E%3C/svg%3E")}
+td.empty::before,td .empty::before{display:none}
+input,select,textarea{transition:border-color .15s,box-shadow .15s}
 @media (prefers-reduced-transparency:reduce){.acc-card,.emp-card{background:#0F1A30;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (max-width:600px){.acc-yo{margin-left:0;width:100%}.acc-card{padding:24px 20px 20px}}
 @media (max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .stat{padding:10px 12px 12px}.stats .stat strong{font-size:18px}.stats .stat em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
@@ -443,6 +491,7 @@ img{max-width:100%}
 <datalist id="ctas"></datalist>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="presentacion.js"></script>
 <script>
 // ---------- utilidades ----------
 const $ = s => document.querySelector(s);
@@ -618,7 +667,7 @@ const DEFAULT_PLAN = PCGE_TXT.split('\n').map(l => { const [c, n] = l.split('|')
 // ---------- estado ----------
 const today = new Date();
 const S = { empresa:{ruc:'', razon:''}, plan:null, asientos:{}, compras:{}, ventas:{}, obreros:{}, semanas:{}, cfgPla:null, semSel:'', ready:false,
-  view:'inicio', y:today.getFullYear(), m:today.getMonth() + 1, mayorCta:'', balNivel:'2', planQ:'', subFiltro:'' };
+  view:'inicio', y:today.getFullYear(), m:today.getMonth() + 1, mayorCta:'', balNivel:'2', planQ:'', trabQ:'', subFiltro:'' };
 let PLAN = [], PMAP = {};
 function buildPlan() {
   const list = (S.plan || DEFAULT_PLAN).map(a => ({...a})).sort((a, b) => a.c.localeCompare(b.c));
@@ -742,10 +791,11 @@ async function ingresar() {
   const msg = $('#aMsg'), usr = $('#aUsr').value.trim().toLowerCase(), pwd = $('#aPwd').value, btn = $('#fIngreso button[type=submit]');
   if (!usr || !pwd) return msg.textContent = 'Escribe tu usuario y tu contraseña.';
   btn.disabled = true; msg.textContent = '';
+  if (window.kipuIntro) kipuIntro.preparar();   // dentro del toque: permite que la presentación suene
   const {data, error} = await sb.auth.signInWithPassword({email:correoDe(usr), password:pwd});
   btn.disabled = false;
   if (error) return msg.textContent = /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.' : 'No se pudo ingresar: ' + error.message;
-  await iniciarSesion(data.user);
+  await conPresentacion(data.user);
 }
 async function crearPrimerAdmin() {
   const msg = $('#aMsg'), nom = $('#nNom').value.trim(), usr = $('#nUsr').value.trim().toLowerCase(), p1 = $('#nPwd').value, p2 = $('#nPwd2').value;
@@ -754,9 +804,18 @@ async function crearPrimerAdmin() {
   if (p1.length < 8) return msg.textContent = 'La contraseña debe tener al menos 8 caracteres.';
   if (p1 !== p2) return msg.textContent = 'Las contraseñas no coinciden.';
   const btn = $('#fAdmin button[type=submit]'); btn.disabled = true;
+  if (window.kipuIntro) kipuIntro.preparar();
   const {data, error} = await sb.auth.signUp({email:correoDe(usr), password:p1, options:{data:{usuario:usr, nombre:nom}}});
   if (error || !data.session) { btn.disabled = false; return msg.textContent = 'No se pudo crear la cuenta: ' + (error ? error.message : 'revisa que "Confirm email" esté desactivado en Supabase') + '.'; }
-  await iniciarSesion(data.user);
+  await conPresentacion(data.user);
+}
+// Presentación de 20 s cada vez que se ingresa con usuario y contraseña; la sesión se carga detrás
+async function conPresentacion(user) {
+  if (!window.kipuIntro) return iniciarSesion(user);
+  const intro = kipuIntro.reproducir(() => SES.perfil && SES.perfil.nombre);
+  await iniciarSesion(user);
+  if (!$('#acceso').hidden && $('#acceso').dataset.modo === 'ingreso') kipuIntro.saltar();   // el ingreso falló: no hacer esperar
+  await intro;
 }
 async function iniciarSesion(user) {
   SES.user = user;
@@ -792,7 +851,7 @@ function pantallaEmpresas(q = '') {
 }
 async function entrarEmpresa(emp) {
   try { localStorage.setItem('kipu-empresa', emp.id); sessionStorage.setItem('kipu-volver', '1'); } catch (e) {}
-  ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp);
+  ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp); animarEntrada();
 }
 async function salir() { try { sessionStorage.removeItem('kipu-volver'); } catch (e) {} if (SES.canal) sb.removeChannel(SES.canal); await sb.auth.signOut(); location.reload(); }
 
@@ -978,7 +1037,27 @@ function saldos(pred, nivel) { const g = {};
   return Object.values(g).sort((a, b) => a.c.localeCompare(b.c)); }
 
 // ---------- vistas ----------
-function head(t, p, actions = '') { return `<div class="head"><div><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div><div class="actions">${actions}</div></div>`; }
+function head(t, p, actions = '') {
+  const b = document.querySelector(`#nav button[data-view="${S.view}"]`), u = b && b.querySelector('use'), ic = u ? u.getAttribute('href') : '#i-home';
+  let g = b && b.previousElementSibling; while (g && !g.classList.contains('navgrp')) g = g.previousElementSibling;
+  return `<div class="head"><span class="h-ic" aria-hidden="true"><svg class="ic"><use href="${ic}"/></svg></span><div class="h-txt"><small class="h-sec">${g ? esc(g.textContent) : 'Resumen'}</small><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div><div class="actions">${actions}</div></div>`;
+}
+// Al entrar a un módulo: los bloques llegan escalonados y los indicadores cuentan hasta su valor
+function animarEntrada() {
+  const v = $('#view'); if (!v || reduceMotion.matches) return;
+  [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 8)));
+  v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra');
+  clearTimeout(animarEntrada.t); animarEntrada.t = setTimeout(() => v.classList.remove('entra'), 1200);
+  v.querySelectorAll('.stat strong').forEach(el => {
+    const tn = [...el.childNodes].find(n => n.nodeType === 3 && /\d/.test(n.textContent)); if (!tn) return;
+    const txt = tn.textContent, m = txt.trim().match(/^(-?)([\d,]+)(\.\d+)?(.*)$/); if (!m) return;
+    const fin = parseFloat(m[1] + m[2].replace(/,/g, '') + (m[3] || '')), dec = m[3] ? m[3].length - 1 : 0, t0 = performance.now() + 120, D = 900;
+    if (!isFinite(fin) || !fin) return;
+    const paso = now => { if (!tn.isConnected) return; const q = Math.max(0, Math.min(1, (now - t0) / D)), e = 1 - Math.pow(1 - q, 4);
+      tn.textContent = q >= 1 ? txt : (fin * e).toLocaleString('en-US', {minimumFractionDigits:dec, maximumFractionDigits:dec}) + m[4]; if (q < 1) requestAnimationFrame(paso); };
+    requestAnimationFrame(paso);
+  });
+}
 const perTxt = () => MESES[S.m - 1] + ' ' + S.y;
 const loading = () => `<div class="card empty"><b>Cargando libros…</b>Conectando con la base de datos de la empresa.</div>`;
 
@@ -1242,7 +1321,7 @@ function moverIndicador(inst) {
   IND.anim = spring({from:IND.y, to, v:prev ? prev.velocity : 0, response:.34, rest:.3, onUpdate:put});
 }
 function irVista(v) {
-  const run = () => { S.view = v; render(); window.scrollTo(0, 0); };
+  const run = () => { S.view = v; render(); window.scrollTo(0, 0); animarEntrada(); };
   if (document.startViewTransition && !reduceMotion.matches && v !== S.view) document.startViewTransition(run); else run();
 }
 // Avisos: suben con resorte y se van por el mismo camino
@@ -1660,10 +1739,21 @@ function xlsMes() {
 VIEWS.trabajadores = function () {
   const list = Object.entries(S.obreros).sort((a, b) => (a[1].nombres || '').localeCompare(b[1].nombres || ''));
   let h = head('Trabajadores de obra', 'Personal del régimen de construcción civil. La categoría fija el jornal y la BUC según la tabla salarial.', `<button class="btn" data-act="pMatriz"><svg class="ic"><use href="#i-up"/></svg>Importar matriz (Excel)</button><button class="btn ghost" data-act="pPlantilla">Descargar plantilla</button><button class="btn primary" data-act="pEditObr">Nuevo trabajador</button>`);
+  if (list.length) {
+    const act = list.filter(([, o]) => o.activo !== false), n = c => act.filter(([, o]) => o.cat === c).length, afp = act.filter(([, o]) => o.reg && o.reg !== 'ONP').length;
+    const prov = list.filter(([, o]) => o.provisional).length, sinCta = act.filter(([, o]) => !o.cuenta).length;
+    h += `<div class="stats s4"><div class="stat"><small>Activos</small><strong>${act.length}</strong><em>${list.length - act.length} cesados</em></div>
+      <div class="stat"><small>Operarios</small><strong>${n('OPERARIO')}</strong><em>Oficiales ${n('OFICIAL')} · Peones ${n('PEON')}</em></div>
+      <div class="stat"><small>En AFP</small><strong>${afp}</strong><em>En ONP ${act.length - afp}</em></div>
+      <div class="stat"><small>Por completar</small><strong>${prov + sinCta}</strong><em>${prov} provisionales · ${sinCta} sin cuenta</em></div></div>`;
+  }
   if (!list.length) return h + `<div class="card empty"><b>Aún no hay trabajadores</b>Importa la matriz en Excel con los datos de tu personal (DNI, nombres, categoría, AFP u ONP, CUSPP, hijos, banco y cuenta) o regístralos uno por uno.<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="pMatriz">Importar matriz (Excel)</button><button class="btn" data-act="pPlantilla">Descargar plantilla</button></div></div>`;
+  const q = normTxt(S.trabQ), vis = q ? list.filter(([, o]) => normTxt(o.nombres + ' ' + o.dni).includes(q)) : list;
+  h += `<div class="toolbar"><input id="trabQ" type="search" placeholder="Buscar por nombre o DNI" value="${esc(S.trabQ)}" data-bind="trabQ" aria-label="Buscar trabajador" style="width:280px"><span class="muted">${vis.length} de ${list.length} trabajadores</span></div>`;
+  if (!vis.length) return h + `<div class="card empty"><b>Ningún trabajador coincide</b>Revisa el nombre o el DNI que escribiste.</div>`;
   h += `<div class="tbl-wrap"><table class="stick"><thead><tr><th>Apellidos y nombres</th><th>DNI</th><th>Categoría</th><th>Régimen</th><th class="n">Hijos</th><th>Banco y cuenta</th><th>Descuentos fijos</th><th>Ingreso</th><th>Estado</th><th></th></tr></thead><tbody>`;
-  list.forEach(([id, o]) => { const fijos = [+o.sind ? 'Sindicato ' + nf2(o.sind) : '', +o.jud ? 'Judicial ' + o.jud + '%' : '', +o.esv ? 'EsSalud+Vida ' + nf2(o.esv) : ''].filter(Boolean).join(' · ');
-    h += `<tr><td class="who">${esc(o.nombres)}${o.provisional ? ' <span class="pill warn">Provisional</span>' : ''}${o.ejemplo ? ' <span class="pill">Ejemplo</span>' : ''}</td><td class="code">${esc(o.dni)}</td><td>${CATS[o.cat] || ''}${o.area || o.esp ? '<span class="nm">' + esc([o.area, o.esp ? ESPEC[o.esp] : ''].filter(Boolean).join(' · ')) + '</span>' : ''}</td>
+  vis.forEach(([id, o]) => { const fijos = [+o.sind ? 'Sindicato ' + nf2(o.sind) : '', +o.jud ? 'Judicial ' + o.jud + '%' : '', +o.esv ? 'EsSalud+Vida ' + nf2(o.esv) : ''].filter(Boolean).join(' · ');
+    h += `<tr><td class="who"><span class="avatar sm ${'c' + (o.cat || 'PEON')[1]}" aria-hidden="true">${esc(iniciales(o.nombres || '?'))}</span>${esc(o.nombres)}${o.provisional ? ' <span class="pill warn">Provisional</span>' : ''}${o.ejemplo ? ' <span class="pill">Ejemplo</span>' : ''}</td><td class="code">${esc(o.dni)}</td><td>${CATS[o.cat] || ''}${o.area || o.esp ? '<span class="nm">' + esc([o.area, o.esp ? ESPEC[o.esp] : ''].filter(Boolean).join(' · ')) + '</span>' : ''}</td>
     <td>${REGS[o.reg] || 'ONP (SNP)'}${o.reg && o.reg !== 'ONP' ? '<span class="nm">Comisión ' + ((o.com || 'MIXTA') === 'FLUJO' ? 'flujo' : 'mixta') + '</span>' : ''}</td><td class="n">${+o.hijos || '<span class="dash">—</span>'}</td>
     <td>${o.banco || o.cuenta ? esc(o.banco || '') + '<span class="nm mono">' + esc(o.cuenta || '') + '</span>' : '<span class="dash">—</span>'}</td><td>${fijos || '<span class="dash">—</span>'}</td>
     <td>${fdate(o.ingreso)}</td><td>${o.activo === false ? '<span class="pill">Cesado</span>' : '<span class="pill ok">Activo</span>'}</td>
