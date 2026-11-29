@@ -1,0 +1,20 @@
+{
+  "name": "Kipu · Contabilidad y planillas",
+  "short_name": "Kipu",
+  "description": "Contabilidad y planilla de construcción civil para empresas peruanas.",
+  "lang": "es-PE",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060C19",
+  "theme_color": "#060C19",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "iconos/kipu-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/kipu-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/kipu-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "iconos/kipu-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

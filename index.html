@@ -6,6 +6,13 @@
 <title>Kipu · Contabilidad y planillas</title>
 <meta name="description" content="Kipu: contabilidad y planilla de construcción civil para empresas peruanas.">
 <meta name="theme-color" content="#060C19">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="iconos/favicon-64.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kipu">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -94,7 +101,7 @@ main{width:100%;max-width:1480px;padding-block:24px 64px;padding-left:max(24px,e
 .scrim{display:none}
 .stats.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:1100px){.stats.s3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){.stats.s3{grid-template-columns:minmax(0,1fr)}}
+
 /* Barras verticales en HTML: el texto se mantiene nítido a cualquier ancho */
 .vb{padding-left:42px}
 .vb-plot{position:relative;height:170px;margin-top:16px}
@@ -339,8 +346,11 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 .emp-mods{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .emp-card.nueva{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(148,170,214,.3)}
 .emp-card.nueva .emp-mono{background:rgba(124,156,255,.14);color:#BFD0FF}
+.acc-inst{width:100%;margin-top:10px;color:#BFD0FF}
+.pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 @media (prefers-reduced-transparency:reduce){.acc-card,.emp-card{background:#0F1A30;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (max-width:600px){.acc-yo{margin-left:0;width:100%}.acc-card{padding:24px 20px 20px}}
+@media (max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .stat{padding:10px 12px 12px}.stats .stat strong{font-size:18px}.stats .stat em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
 <style>
 /* Base del documento */
@@ -419,7 +429,7 @@ img{max-width:100%}
         <span id="modo" class="sync"><i></i>Conectando…</span>
         <button class="btn ghost" id="btnCambiar" data-act="cambiarEmp" title="Cambiar de empresa"><svg class="ic"><use href="#i-swap"/></svg><span class="only-d">Cambiar empresa</span></button>
         <span class="mwrap"><button class="btn icon ghost" id="btnYo" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"><span class="avatar sm" id="yoIni">K</span></button><div class="menu" hidden>
-          <div class="menu-yo" id="yoTxt"></div><button data-act="aClave">Cambiar contraseña</button><button data-act="aAdmin" id="yoAdmin">Administración</button><hr><button data-act="aSalir"><svg class="ic"><use href="#i-salir"/></svg>Cerrar sesión</button></div></span>
+          <div class="menu-yo" id="yoTxt"></div><button data-act="instalar" hidden><svg class="ic"><use href="#i-down"/></svg>Instalar la app</button><button data-act="aClave">Cambiar contraseña</button><button data-act="aAdmin" id="yoAdmin">Administración</button><hr><button data-act="aSalir"><svg class="ic"><use href="#i-salir"/></svg>Cerrar sesión</button></div></span>
         <button class="btn icon" id="btnTema" type="button" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro"><svg class="ic"><use href="#i-moon"/></svg></button>
       </div>
     </header>
@@ -695,7 +705,8 @@ const LOGO = `<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><pa
 function mostrarAcceso(html, modo) {
   $('#app').hidden = true; const a = $('#acceso'); a.hidden = false; a.dataset.modo = modo || '';
   $('#accesoPanel').innerHTML = html; quipu.iniciar();
-  const f = a.querySelector('[autofocus], input'); if (f) setTimeout(() => f.focus({preventScroll:true}), 60);
+  const f = a.querySelector('[autofocus], input'); if (f && !matchMedia('(pointer: coarse)').matches) setTimeout(() => f.focus({preventScroll:true}), 60);
+  refrescarInstalar();
 }
 function ocultarAcceso() { $('#acceso').hidden = true; $('#app').hidden = false; quipu.detener(); }
 const campoClave = (id, lbl, ac) => `<label class="f"><span>${lbl}</span><span class="clave"><input id="${id}" type="password" autocomplete="${ac}" required minlength="8">
@@ -711,7 +722,8 @@ function pantallaIngreso(aviso) {
       <p class="msg" id="aMsg" role="alert">${esc(aviso || '')}</p>
       <button class="btn primary grande" type="submit">Ingresar</button>
     </form>
-    <p class="acc-pie">¿Olvidaste tu contraseña? El administrador puede asignarte una nueva.</p></div>`, 'ingreso');
+    <p class="acc-pie">¿Olvidaste tu contraseña? El administrador puede asignarte una nueva.</p>
+    <button type="button" class="btn ghost acc-inst" data-act="instalar" hidden><svg class="ic"><use href="#i-down"/></svg>Instalar Kipu en este dispositivo</button></div>`, 'ingreso');
 }
 function pantallaPrimerAdmin() {
   mostrarAcceso(`<div class="acc-card" role="region" aria-labelledby="accTit">
@@ -769,7 +781,7 @@ function pantallaEmpresas(q = '') {
   mostrarAcceso(`<div class="acc-sel">
     <header class="acc-top"><div class="acc-marca">${LOGO}<div><b>Kipu</b><small>Contabilidad y planillas</small></div></div>
       <div class="acc-yo"><span class="avatar" aria-hidden="true">${esc(iniciales(SES.perfil.nombre || SES.perfil.usuario))}</span><div><b>${esc(SES.perfil.nombre || SES.perfil.usuario)}</b><small>${esAdmin() ? 'Administrador' : 'Usuario'} · ${esc(SES.perfil.usuario)}</small></div>
-      ${esAdmin() ? `<button class="btn" data-act="aAdmin"><svg class="ic"><use href="#i-users"/></svg>Administración</button>` : ''}<button class="btn ghost" data-act="aClave">Cambiar contraseña</button><button class="btn ghost" data-act="aSalir">Cerrar sesión</button></div></header>
+      <button class="btn ghost" data-act="instalar" hidden><svg class="ic"><use href="#i-down"/></svg>Instalar app</button>${esAdmin() ? `<button class="btn" data-act="aAdmin"><svg class="ic"><use href="#i-users"/></svg>Administración</button>` : ''}<button class="btn ghost" data-act="aClave">Cambiar contraseña</button><button class="btn ghost" data-act="aSalir">Cerrar sesión</button></div></header>
     <div class="acc-cuerpo"><h1>¿Con qué empresa vas a trabajar?</h1>
       <p class="acc-intro">${SES.empresas.length ? (esAdmin() ? 'Como administrador ves todas las empresas.' : 'Estas son las empresas a las que tienes acceso.') : esAdmin() ? 'Crea la primera empresa para empezar.' : 'Aún no tienes acceso a ninguna empresa. Pídele al administrador que te asigne una.'}</p>
       ${SES.empresas.length > 6 ? `<input id="aBusca" class="acc-busca" placeholder="Buscar por razón social o RUC" value="${esc(q)}" aria-label="Buscar empresa">` : ''}
@@ -1129,6 +1141,7 @@ function render() {
     $('#yoAdmin').hidden = !esAdmin(); $('#btnCambiar').hidden = !(esAdmin() || SES.empresas.length > 1); }
   const m = $('#modo'); m.className = 'sync ' + (S.mode === 'nube' ? 'on' : S.mode === 'error' ? 'err' : '');
   m.innerHTML = '<i></i>' + (S.mode === 'nube' ? 'Guardado en la nube' : S.mode === 'error' ? 'Sin conexión' : 'Conectando…');
+  refrescarInstalar();
   const act = document.activeElement, aid = act && act.id, sel = act && act.selectionStart;
   $('#view').innerHTML = S.ready ? VIEWS[S.view]() : loading();
   if (aid && $('#view').contains(document.getElementById(aid))) { const n = document.getElementById(aid); n.focus(); try { n.setSelectionRange(sel, sel); } catch (x) {} }
@@ -1384,6 +1397,14 @@ async function guardarCta(f) {
 
 // Exportar
 async function guardarArchivo(filename, data, mime) {
+  if (esNativa()) {
+    try { const {Filesystem, Share} = window.Capacitor.Plugins, blob = data instanceof Blob ? data : new Blob([data], {type:mime});
+      const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+      const f = await Filesystem.writeFile({path:filename, data:b64, directory:'CACHE'});
+      await Share.share({title:filename, url:f.uri, dialogTitle:'Guardar o compartir ' + filename}); }
+    catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('No se pudo guardar el archivo en el teléfono.'); }
+    return;
+  }
   let dl = null; try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch (e) {}
   if (dl) { try { await dl.save({filename, data}); } catch (e) { if (e && e.code !== 'declined') toast('No se pudo descargar el archivo.'); } return; }
   try { const u = URL.createObjectURL(new Blob([data], {type:mime})); const a = document.createElement('a'); a.href = u; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
@@ -2306,6 +2327,27 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     putConfig('empresa', {ruc, razon:$('#eRazon').value.trim(), dir:$('#eDir').value.trim()}).then(() => toast('Datos de la empresa guardados.'), x => toast(failMsg(x))); }
 });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; document.querySelectorAll('.menu').forEach(cerrarMenu); cerrarDrawer(); if ($('#modalRoot').innerHTML) closeModal(); });
+// ---------- instalar como app ----------
+// Android y PC: el navegador ofrece instalarla (beforeinstallprompt). iPhone: se agrega desde Safari a la pantalla de inicio.
+// Dentro de la app nativa (Capacitor) no se muestra el botón.
+const esNativa = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const enStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let PROMPT_INST = null;
+const puedeInstalar = () => !esNativa() && !enStandalone() && !!(PROMPT_INST || esIOS());
+function refrescarInstalar() { const v = puedeInstalar(); document.querySelectorAll('[data-act="instalar"]').forEach(b => b.hidden = !v); }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); PROMPT_INST = e; refrescarInstalar(); });
+addEventListener('appinstalled', () => { PROMPT_INST = null; refrescarInstalar(); toast('Kipu quedó instalada en este dispositivo.'); });
+async function instalar() {
+  if (PROMPT_INST) { PROMPT_INST.prompt(); try { await PROMPT_INST.userChoice; } catch (e) {} PROMPT_INST = null; refrescarInstalar(); return; }
+  openModal(`<header><h2>Instalar Kipu en tu iPhone o iPad</h2></header><div class="body"><ol class="pasos">
+    <li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadrado con una flecha hacia arriba).</li>
+    <li>Elige <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.</li></ol>
+    <p class="hint">Kipu aparecerá con su ícono y se abrirá en su propia ventana, como una app.</p></div>
+    <footer><span style="margin-left:auto"><button class="btn primary" data-act="close">Entendido</button></span></footer>`);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-act="instalar"]')) instalar(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa()) navigator.serviceWorker.register('sw.js').catch(() => {});
 const h0 = location.hash.slice(1); if (VIEWS[h0]) S.view = h0;
 document.documentElement.lang = 'es-PE';
 $('.skip').addEventListener('click', e => { e.preventDefault(); $('#view').focus(); });
