@@ -123,6 +123,14 @@ create policy registros_editar on public.registros for update using (public.pued
 drop policy if exists registros_borrar on public.registros;
 create policy registros_borrar on public.registros for delete using (public.puede_editar(empresa_id));
 
+-- ── Permisos de la API ──────────────────────────────────────────────
+-- Solo los usuarios que iniciaron sesión llegan a las tablas (y aun así, las reglas de arriba filtran por empresa).
+-- Necesario si al crear el proyecto quedó desmarcado "Conceder acceso API a nuevas tablas automáticamente".
+grant usage on schema public to anon, authenticated;
+revoke all on public.empresas, public.perfiles, public.miembros, public.registros from anon;
+grant select, insert, update, delete on public.empresas, public.perfiles, public.miembros, public.registros to authenticated;
+grant execute on function public.es_admin(), public.puede_ver(uuid), public.puede_editar(uuid) to authenticated;
+
 -- ── Cambios en vivo (otros usuarios ven lo que se guarda sin recargar) ──
 do $$ begin
   alter publication supabase_realtime add table public.registros;
