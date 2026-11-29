@@ -3,7 +3,7 @@
 // Se muestra cada vez que alguien ingresa con usuario y contraseña. Siempre se puede saltar.
 (function () {
   'use strict';
-  const DUR = 20;
+  const DUR = 30;
   const C = {bg:'#060C19', bg2:'#0B1834', gold:'#E0B25C', gold2:'#F4D58D', blue:'#7C9CFF', blue2:'#3E63DD', ink:'#E8EDF6', muted:'#94A6C8', line:'rgba(148,170,214,.18)', ok:'#4ADE9B'};
   const FONT = '"IBM Plex Sans", system-ui, sans-serif', MONO = '"IBM Plex Mono", ui-monospace, monospace';
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -19,11 +19,13 @@
   const FILAS = [['10', 'Caja y bancos', 22550, 0], ['12', 'Clientes', 24650, 0], ['40', 'IGV por pagar', 0, 7200], ['70', 'Ventas', 0, 40000]];
   const TOTAL = 47200;
   const TEXTOS = [
-    [0.5, 3.2, 'Hace más de 500 años, los incas llevaban sus cuentas con nudos: el quipu.'],
-    [3.5, 7.1, 'Cada nudo era un número. Cada cuerda, una cuenta.'],
-    [7.5, 11.0, 'Hoy, esa misma precisión vive en Kipu.'],
-    [11.4, 15.0, 'Libros contables, compras, ventas y planilla de obra, en un solo lugar.'],
-    [15.4, 17.9, 'Cada cifra cuadra. Cada semana, a tiempo.']];
+    [0.6, 4.3, 'Hace más de 500 años, los incas llevaban sus cuentas con nudos: el quipu.'],
+    [4.7, 8.7, 'Cada nudo era un número. Cada cuerda, una cuenta.'],
+    [9.3, 13.2, 'Hoy, esa misma precisión vive en Kipu.'],
+    [13.8, 17.7, 'El tareo de la obra se convierte en boletas, con la tabla FTCCP 2026.'],
+    [18.3, 21.2, 'Libros contables, compras, ventas y planilla, en un solo lugar.'],
+    [21.8, 24.7, 'Reportes y estados financieros, al instante.'],
+    [25.3, 27.4, 'Cada cifra cuadra. Cada semana, a tiempo.']];
   const MODS = [
     {t:11.5, tit:'Libros contables', sub:'Diario, mayor y balance', tipo:'libro'},
     {t:12.8, tit:'Compras y ventas', sub:'Registros con IGV', tipo:'barras'},
@@ -106,11 +108,24 @@
     }
     g.restore();
   }
-  const ESCENAS = [[0, 7.4], [7.4, 11.3], [11.3, 15.3], [15.3, 18.05], [18.05, 20]];
+  const ESCENAS = [[0, 9], [9, 13.5], [13.5, 18], [18, 21.5], [21.5, 25], [25, 27.6], [27.6, 30]];
+  // Cada tramo de 30 s usa su escena; las escenas del quipu, el libro, los módulos, el cuadre y el logo
+  // se dibujan con su reloj propio (to); la planilla (P) y el tablero (DB) son escenas nuevas.
+  function mapa(t) {
+    if (t < 9) return {id:'A', to:t * 7.4 / 9};
+    if (t < 13.5) return {id:'B', to:7.4 + (t - 9) * 4.3 / 4.5};
+    if (t < 18) return {id:'P', to:-1};
+    if (t < 21.5) return {id:'C', to:11.3 + (t - 18) * 4 / 3.5};
+    if (t < 25) return {id:'DB', to:-1};
+    if (t < 27.6) return {id:'D', to:15.3 + (t - 25) * 2.75 / 2.6};
+    return {id:'E', to:18.05 + (t - 27.6) * 1.95 / 2.4};
+  }
+  const nA = o => o < 7.4 ? o * 9 / 7.4 : 9 + (o - 7.4) * 4.5 / 4.3;
+  const nC = o => 18 + (o - 11.3) * 3.5 / 4, nD = o => 25 + (o - 15.3) * 2.6 / 2.75;
   function camara(t) { for (const [a, b] of ESCENAS) if (t < b) return 1 + .05 * eio(seg(t, a, b)); return 1.05; }
   function destello(g, W, H, t) {
     let f = 0;
-    [[7.4, .3], [11.3, .25], [15.3, .3], [18.05, .75]].forEach(([tc, k]) => { const d = t - tc; if (d > -.15 && d < .9) f = Math.max(f, k * (d < 0 ? (d + .15) / .15 : Math.exp(-d * 5))); });
+    [[9, .3], [13.5, .3], [18, .25], [21.5, .28], [25, .3], [27.6, .75]].forEach(([tc, k]) => { const d = t - tc; if (d > -.15 && d < .9) f = Math.max(f, k * (d < 0 ? (d + .15) / .15 : Math.exp(-d * 5))); });
     if (f < .01) return;
     const gr = g.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, Math.max(W, H) * .8);
     gr.addColorStop(0, 'rgba(255,244,214,1)'); gr.addColorStop(.4, 'rgba(244,213,141,.6)'); gr.addColorStop(1, 'rgba(124,156,255,0)');
@@ -143,13 +158,13 @@
     return [fila[2] ? G.colX[1] - 8 : G.colX[2] - 8, y];
   }
 
-  function cuadro(g, G, W, H, t, nombre) {
-    fondo(g, W, H, t);
-    const u = Math.min(W, H) / 100, z = camara(t);
+  function cuadro(g, G, W, H, T, nombre) {
+    fondo(g, W, H, T);
+    const M = mapa(T), t = M.to, u = Math.min(W, H) / 100, z = camara(T);
     g.save(); g.translate(W / 2, H * .45); g.scale(z, z); g.translate(-W / 2, -H * .45);
 
     // 1) cuerda principal y cuerdas colgantes (0 – 8.4 s)
-    const fQ = 1 - seg(t, 7.3, 8.4);
+    const enQ = M.id === 'A' || M.id === 'B', fQ = enQ ? 1 - seg(t, 7.3, 8.4) : 0;
     if (fQ > 0) {
       const p = eio(seg(t, .3, 2.4));
       g.globalAlpha = fQ; g.lineCap = 'round';
@@ -171,7 +186,7 @@
       g.globalAlpha = 1;
     }
     // nudos: aparecen, luego vuelan a la tabla y se vuelven cifras
-    for (const k of G.nudos) {
+    for (const k of (enQ ? G.nudos : [])) {
       const a = eo(seg(t, k.t, k.t + .35)); if (!a) continue;
       const vu = eio(seg(t, 7.4 + k.c * .04 + k.nota * .06, 8.7 + k.c * .04));
       const [x0, y0] = posNudo(G, k, t), [x1, y1] = celda(G, k.fila);
@@ -193,7 +208,7 @@
 
     // 2) libro diario (7.6 – 11.6 s)
     const fT = seg(t, 7.6, 8.5) * (1 - seg(t, 11.0, 11.7));
-    if (fT > 0) {
+    if (fT > 0 && M.id === 'B') {
       g.globalAlpha = fT; const {tx, ty, tw, rh, colX} = G, fs = Math.max(11, Math.min(rh * .36, 17, tw / 27));
       const subir = (1 - eo(seg(t, 7.6, 8.6))) * 14;
       g.save(); g.translate(0, subir);
@@ -227,7 +242,7 @@
 
     // 3) módulos (11.4 – 15.6 s)
     const fM = seg(t, 11.3, 11.6) * (1 - seg(t, 15.0, 15.6));
-    if (fM > 0) {
+    if (fM > 0 && M.id === 'C') {
       const port = G.port, cw = port ? Math.min(W * .84, 420) : Math.min(W * .27, 300), ch = port ? Math.min(H * .16, 150) : Math.min(H * .36, 250), gap = port ? H * .025 : W * .025;
       const totW = port ? cw : cw * 3 + gap * 2, totH = port ? ch * 3 + gap * 2 : ch;
       const bx = (W - totW) / 2, by = port ? H * .2 : (H - totH) / 2 - H * .04;
@@ -256,7 +271,7 @@
 
     // 4) cuadre final (15.4 – 18.4 s)
     const fB = seg(t, 15.3, 15.8) * (1 - seg(t, 17.9, 18.5));
-    if (fB > 0) {
+    if (fB > 0 && M.id === 'D') {
       g.globalAlpha = fB;
       const cx = W / 2, cy = H * (G.port ? .4 : .42), fs = Math.max(26, Math.min(W * .06, 58)), sep = Math.min(W * .22, 230), c = eo(seg(t, 15.4, 16.3));
       texto(g, 'Debe', cx - sep, cy - fs * 1.15, fs * .36, C.muted, 500);
@@ -284,9 +299,11 @@
     }
 
     // 5) logo y bienvenida (18 – 20 s)
-    converger(g, W, H, W / 2, H * .42, t, 17.2, 18.1);
+    if (M.id === 'P') escenaPlanilla(g, G, W, H, T - 13.5, u);
+    if (M.id === 'DB') escenaTablero(g, G, W, H, T - 21.5, u);
+    if (M.id === 'D' || M.id === 'E') converger(g, W, H, W / 2, H * .42, t, 17.2, 18.1);
     const fL = seg(t, 18.0, 18.5);
-    if (fL > 0) {
+    if (fL > 0 && M.id === 'E') {
       const cx = W / 2, cy = H * .42, s = Math.min(W, H) * .2, a = eo(seg(t, 18.0, 18.9));
       g.save(); g.globalCompositeOperation = 'lighter'; g.translate(cx, cy); g.rotate(t * .18);
       const RR = Math.max(W, H) * .85;
@@ -322,10 +339,10 @@
     }
 
     g.restore();
-    vineta(g, W, H); destello(g, W, H, t);
+    vineta(g, W, H); destello(g, W, H, T);
     // subtítulos
     for (const [a, b, s] of TEXTOS) {
-      const v = seg(t, a, a + .45) * (1 - seg(t, b - .4, b)); if (!v) continue;
+      const v = seg(T, a, a + .45) * (1 - seg(T, b - .4, b)); if (!v) continue;
       const fs = Math.max(15, Math.min(W * .042, 24)); g.font = `500 ${fs}px ${FONT}`;
       const ls = envolver(g, s, Math.min(W * .86, 720)), y0 = H * (G.port ? .82 : .85) - (ls.length - 1) * fs * .7 + (1 - v) * 8;
       g.globalAlpha = v; ls.forEach((l, i) => texto(g, l, W / 2, y0 + i * fs * 1.4, fs, C.ink, 500)); g.globalAlpha = 1;
@@ -333,7 +350,114 @@
     // barra de avance
     g.fillStyle = 'rgba(148,170,214,.14)'; g.fillRect(0, H - 3, W, 3);
     const pg = g.createLinearGradient(0, 0, W, 0); pg.addColorStop(0, C.gold); pg.addColorStop(1, C.blue);
-    g.fillStyle = pg; g.fillRect(0, H - 3, W * clamp(t / DUR), 3);
+    g.fillStyle = pg; g.fillRect(0, H - 3, W * clamp(T / DUR), 3);
+  }
+
+  // Escena nueva: el tareo de la obra se llena y sale la boleta con sello de pagado
+  const OBREROS = [['Quispe Ramos', 'P'], ['Huamán Torres', 'F'], ['Mamani Cruz', 'E'], ['Flores Rojas', 'P'], ['Ccori Salas', 'E']];
+  const COL_CAT = {P:'#E0B25C', F:'#4CC3DC', E:'#7C9CFF'};
+  const celdaT = (r, c) => .3 + (r * 6 + c) * .06;
+  function escenaPlanilla(g, G, W, H, p, u) {
+    const port = G.port, a = eo(seg(p, 0, .5));
+    const gw = port ? W * .92 : Math.min(W * .52, 640), gx = port ? (W - gw) / 2 : W * .06, gy = port ? H * .1 : H * .16;
+    const rh = port ? Math.min(H * .043, 34) : Math.min(H * .07, 46), fs = Math.max(11, Math.min(rh * .36, 15, gw / 34));
+    const gh = rh * 6.9, nameW = gw * (port ? .36 : .34), cw = (gw - nameW - 16) / 6;
+    g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 24);
+    g.shadowColor = 'rgba(124,156,255,.35)'; g.shadowBlur = 34; rr(g, gx, gy, gw, gh, 14); g.fillStyle = 'rgba(15,26,48,.86)'; g.fill(); g.shadowBlur = 0; g.shadowColor = 'transparent';
+    g.strokeStyle = 'rgba(148,170,214,.22)'; g.lineWidth = 1; g.stroke();
+    texto(g, 'Tareo · Semana 47', gx + 14, gy + rh * .6, fs * 1.05, C.ink, 600, 'left');
+    texto(g, 'FTCCP 2026', gx + gw - 14, gy + rh * .6, fs * .85, C.gold2, 500, 'right');
+    ['L', 'M', 'M', 'J', 'V', 'S'].forEach((d, c) => texto(g, d, gx + nameW + cw * (c + .5), gy + rh * 1.45, fs * .85, C.muted, 500));
+    OBREROS.forEach(([nom, cat], r) => {
+      const y = gy + rh * (2.4 + r), ap = eo(seg(p, .15 + r * .06, .5 + r * .06));
+      g.globalAlpha = a * ap;
+      g.fillStyle = COL_CAT[cat]; g.beginPath(); g.arc(gx + 22, y, rh * .22, 0, 7); g.fill();
+      texto(g, nom, gx + 22 + rh * .4, y, fs, C.ink, 500, 'left');
+      for (let c = 0; c < 6; c++) {
+        const tc = celdaT(r, c), q = seg(p, tc, tc + .28), x = gx + nameW + cw * c + 3, w = cw - 6, h = rh * .7;
+        g.globalAlpha = a * ap; rr(g, x, y - h / 2, w, h, 6); g.strokeStyle = 'rgba(148,170,214,.2)'; g.stroke();
+        if (q > 0) {
+          const falta = r === 2 && c === 2, e = back(q);
+          g.save(); g.translate(x + w / 2, y); g.scale(e, e);
+          rr(g, -w / 2, -h / 2, w, h, 6); g.fillStyle = falta ? 'rgba(255,140,130,.22)' : 'rgba(224,178,92,.2)'; g.fill();
+          texto(g, falta ? 'F' : c === 5 ? '5.5' : '8.5', 0, 0, fs * .92, falta ? '#FF8C82' : C.gold2, 600, 'center', MONO);
+          g.restore();
+          anillo(g, x + w / 2, y, q * 1.6, rh * .9, falta ? '#FF8C82' : C.gold2, 1.5);
+        }
+      }
+    });
+    g.restore();
+    // boleta
+    const b = seg(p, 2.1, 2.9); if (b <= 0) return;
+    const eb = back(b), bw = port ? W * .74 : Math.min(W * .3, 330), bh = port ? H * .27 : Math.min(H * .56, 330);
+    const bx = port ? (W - bw) / 2 : gx + gw + W * .05, by = port ? H * .47 : gy + (gh - bh) / 2;
+    g.save(); g.globalAlpha = clamp(b * 2);
+    g.translate(bx + bw / 2 + (port ? 0 : (1 - eb) * W * .4), by + bh / 2 + (port ? (1 - eb) * H * .3 : 0)); g.rotate((1 - eb) * .35 - .03); g.translate(-bw / 2, -bh / 2);
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30; g.shadowOffsetY = 12; rr(g, 0, 0, bw, bh, 12); g.fillStyle = '#F4F6FB'; g.fill(); g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.fillStyle = '#1F3F99'; g.fillRect(0, 0, bw, 4);
+    const pad = bw * .08, f2 = Math.max(11, Math.min(bw * .055, 16));
+    texto(g, 'Boleta de pago', pad, pad + f2 * .6, f2 * 1.1, '#0B1834', 700, 'left');
+    texto(g, 'Semana 47 · Operario', pad, pad + f2 * 1.9, f2 * .8, '#5B677A', 500, 'left');
+    ['Jornal y dominical', 'BUC', 'Movilidad', 'Aportes y retenciones'].forEach((l, i) => {
+      const yy = pad + f2 * (3.4 + i * 1.45), q = eo(seg(p, 2.5 + i * .1, 2.9 + i * .1));
+      g.globalAlpha = q; texto(g, l, pad, yy, f2 * .82, '#344256', 500, 'left');
+      g.fillStyle = 'rgba(11,24,52,.16)'; g.fillRect(bw - pad - bw * .22 * q, yy - 3, bw * .22 * q, 6);
+    });
+    g.globalAlpha = 1; const yN = bh - pad - f2 * .4;
+    g.fillStyle = 'rgba(11,24,52,.15)'; g.fillRect(pad, yN - f2 * 1.2, bw - pad * 2, 1);
+    texto(g, 'Neto a pagar', pad, yN, f2 * .95, '#0B1834', 600, 'left');
+    texto(g, 'S/ ' + num(732.10 * eo(seg(p, 2.8, 3.6))), bw - pad, yN, f2 * 1.1, '#0B1834', 700, 'right', MONO);
+    // sello de pagado
+    const st = seg(p, 3.7, 4.0);
+    if (st > 0) {
+      const sx = bw * .62, sy = bh * .46, sc = lerp(2.4, 1, eo(st));
+      g.save(); g.translate(sx, sy); g.rotate(-.22); g.scale(sc, sc); g.globalAlpha = Math.min(1, st * 2.5) * .92;
+      g.strokeStyle = '#067647'; g.lineWidth = 3; rr(g, -f2 * 3.4, -f2 * .95, f2 * 6.8, f2 * 1.9, 6); g.stroke();
+      texto(g, 'PAGADO', 0, 1, f2 * 1.25, '#067647', 700);
+      g.restore();
+    }
+    g.restore();
+    if (st > 0) { const cx = bx + bw * .62, cy = by + bh * .46; estallido(g, cx, cy, p, 3.72, 55, Math.min(W, H) * .3, [C.ok, C.gold2, '#FFFFFF'], 9); anillo(g, cx, cy, seg(p, 3.72, 4.4), Math.min(W, H) * .35, C.ok, 3); }
+  }
+
+  // Escena nueva: tablero de reportes con barras que crecen, línea de tendencia e indicadores que cuentan
+  const MESES = 'EFMAMJJASOND', VENTAS = [28, 31, 26, 35, 38, 33, 41, 44, 39, 47, 52, 58];
+  function escenaTablero(g, G, W, H, p, u) {
+    const port = G.port, a = eo(seg(p, 0, .45)), cx0 = port ? W * .04 : W * .1, cw = port ? W * .92 : W * .8, cy0 = port ? H * .12 : H * .12, ch = port ? H * .6 : H * .62;
+    g.save(); g.globalAlpha = a; g.translate(W / 2, cy0 + ch / 2); g.scale(lerp(.94, 1, a), lerp(.94, 1, a)); g.translate(-W / 2, -(cy0 + ch / 2));
+    g.shadowColor = 'rgba(124,156,255,.35)'; g.shadowBlur = 40; rr(g, cx0, cy0, cw, ch, 16); g.fillStyle = 'rgba(15,26,48,.86)'; g.fill(); g.shadowBlur = 0; g.shadowColor = 'transparent';
+    g.strokeStyle = 'rgba(148,170,214,.22)'; g.lineWidth = 1; g.stroke();
+    const gr0 = g.createLinearGradient(cx0, 0, cx0 + cw, 0); gr0.addColorStop(0, C.gold); gr0.addColorStop(1, C.blue); g.fillStyle = gr0; g.fillRect(cx0 + 14, cy0, cw - 28, 2);
+    const fs = Math.max(11, Math.min(cw * .022, 15)), pad = Math.max(14, cw * .035), k = eo(seg(p, .4, 2.2));
+    [['Ventas del año', 472000], ['IGV por pagar', 84960], ['Utilidad', 96400]].forEach(([l, v], i) => {
+      const x = cx0 + pad + i * (cw - pad * 2) / 3;
+      texto(g, l, x, cy0 + pad + fs * .5, fs * .85, C.muted, 500, 'left');
+      texto(g, num(v * k), x, cy0 + pad + fs * 2, fs * (port ? 1.15 : 1.6), C.ink, 600, 'left', FONT);
+    });
+    const px = cx0 + pad, pw = cw - pad * 2, py = cy0 + pad + fs * 4.2, ph = ch - (py - cy0) - pad - fs * 1.6, max = 60;
+    for (let i = 0; i <= 3; i++) { g.fillStyle = 'rgba(148,170,214,.12)'; g.fillRect(px, py + ph * i / 3, pw, 1); }
+    const bwid = pw / 12, pts = [];
+    VENTAS.forEach((v, i) => {
+      const q = back(seg(p, .5 + i * .1, 1.1 + i * .1)), h = ph * v / max * Math.max(0, q), x = px + bwid * i + bwid * .18, w = bwid * .64;
+      const gr = g.createLinearGradient(0, py + ph - h, 0, py + ph);
+      if (i === 11) { gr.addColorStop(0, '#F4D58D'); gr.addColorStop(1, '#B07A22'); } else { gr.addColorStop(0, '#9DB4FF'); gr.addColorStop(1, '#3E63DD'); }
+      if (h > 0) { g.fillStyle = gr; rr(g, x, py + ph - h, w, h, 4); g.fill(); }
+      texto(g, MESES[i], x + w / 2, py + ph + fs * .9, fs * .8, C.muted, 500);
+      pts.push([x + w / 2, py + ph - ph * v / max]);
+    });
+    if (seg(p, 1.9, 2.3) > 0) { g.globalAlpha = a * seg(p, 1.9, 2.3); texto(g, '58 mil', pts[11][0], pts[11][1] - fs * 1.1, fs * .9, C.gold2, 600); g.globalAlpha = a; }
+    const L = eo(seg(p, 1.2, 2.6));
+    if (L > 0) {
+      g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = C.gold2; g.lineWidth = 2.5; g.shadowColor = C.gold; g.shadowBlur = 12; g.lineJoin = 'round';
+      g.beginPath(); const nP = (pts.length - 1) * L;
+      for (let i = 0; i <= Math.floor(nP); i++) i ? g.lineTo(...pts[i]) : g.moveTo(...pts[i]);
+      const f = nP - Math.floor(nP), j = Math.floor(nP); if (j < pts.length - 1) g.lineTo(lerp(pts[j][0], pts[j + 1][0], f), lerp(pts[j][1], pts[j + 1][1], f));
+      g.stroke(); g.shadowBlur = 0;
+      for (let i = 0; i <= Math.floor(nP); i++) { g.fillStyle = '#FFF1C9'; g.beginPath(); g.arc(pts[i][0], pts[i][1], 3, 0, 7); g.fill(); }
+      if (j < pts.length - 1) brillo(g, lerp(pts[j][0], pts[j + 1][0], f), lerp(pts[j][1], pts[j + 1][1], f), 26, 'rgba(255,240,200,.9)', 1);
+      g.restore();
+    }
+    g.restore();
   }
 
   function mini(g, tipo, x, y, w, h, p) {
@@ -381,57 +505,62 @@
     const NB = ruido(ac, 2);
     const env = (gn, t, a, peak, d) => { gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(peak, t + a); gn.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
 
-    // colchón armónico: Re menor → Si bemol → Fa → Do → Re mayor
-    const acordes = [[0, 7.5, [50, 57, 62, 65]], [7.3, 11.5, [46, 53, 58, 62]], [11.3, 15.5, [53, 57, 60, 65]], [15.3, 18.3, [48, 55, 60, 64]], [18.1, 21, [50, 57, 62, 66, 69]]];
+    // colchón armónico: Re menor → Si bemol → Sol menor → Fa → Do → La → Re mayor
+    const acordes = [[0, 9.2, [50, 57, 62, 65]], [9, 13.7, [46, 53, 58, 62]], [13.5, 18.2, [43, 55, 58, 62]], [18, 21.7, [53, 57, 60, 65]], [21.5, 25.2, [48, 55, 60, 64]], [25, 27.8, [45, 57, 61, 64]], [27.6, 31, [50, 57, 62, 66, 69]]];
     acordes.forEach(([a, b, notas], ci) => {
-      const ta = t0 + a, tb = t0 + b, lp = ac.createBiquadFilter(), g = ac.createGain();
-      lp.type = 'lowpass'; lp.Q.value = .7; lp.frequency.setValueAtTime(500, ta); lp.frequency.linearRampToValueAtTime(ci === 4 ? 2600 : 1500, tb);
-      g.gain.setValueAtTime(0, ta); g.gain.linearRampToValueAtTime(ci === 4 ? .9 : .75, ta + 1.2); g.gain.setValueAtTime(ci === 4 ? .9 : .75, tb - 1); g.gain.linearRampToValueAtTime(0, tb);
+      const fin = ci === acordes.length - 1, ta = t0 + a, tb = t0 + b, lp = ac.createBiquadFilter(), g = ac.createGain();
+      lp.type = 'lowpass'; lp.Q.value = .7; lp.frequency.setValueAtTime(500, ta); lp.frequency.linearRampToValueAtTime(fin ? 2600 : 1600, tb);
+      g.gain.setValueAtTime(0, ta); g.gain.linearRampToValueAtTime(fin ? .9 : .75, ta + 1.2); g.gain.setValueAtTime(fin ? .9 : .75, tb - 1); g.gain.linearRampToValueAtTime(0, tb);
       lp.connect(g); g.connect(master); g.connect(rev);
       notas.forEach(m => [-7, 7].forEach(cent => { const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = cent; og.gain.value = .028; o.connect(og).connect(lp); o.start(ta); o.stop(tb + .1); }));
       const sub = ac.createOscillator(), sg = ac.createGain(); sub.type = 'sine'; sub.frequency.value = hz(notas[0] - 12);
       sg.gain.setValueAtTime(0, ta); sg.gain.linearRampToValueAtTime(.16, ta + 1); sg.gain.setValueAtTime(.16, tb - 1); sg.gain.linearRampToValueAtTime(0, tb);
       sub.connect(sg).connect(master); sub.start(ta); sub.stop(tb + .1);
     });
-    // cuerda principal: brillo que recorre
-    { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 6;
-      bp.frequency.setValueAtTime(800, t0 + .3); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 2.4); g.gain.setValueAtTime(0, t0 + .3); g.gain.linearRampToValueAtTime(.06, t0 + 1.2); g.gain.linearRampToValueAtTime(0, t0 + 2.6);
-      n.connect(bp).connect(g); g.connect(master); g.connect(rev); n.start(t0 + .3); n.stop(t0 + 2.7); }
-    // nudos: pulsos en pentatónica de Re
-    const PENTA = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84];
-    G.nudos.forEach((k, i) => {
-      const t = t0 + k.t, m = PENTA[(k.c + k.nota * 2) % PENTA.length], o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+    const nota = (t, m, peak, dur = .9) => { const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
       o.type = 'triangle'; o.frequency.value = hz(m); o2.type = 'sine'; o2.frequency.value = hz(m + 12);
-      env(g, t, .004, .07, .9); o.connect(g); o2.connect(g); g.connect(master); g.connect(dl); g.connect(rev);
-      o.start(t); o2.start(t); o.stop(t + 1); o2.stop(t + 1);
-    });
-    // nudos que vuelan: barrido
-    whoosh(ac, NB, master, rev, t0 + 7.4, 1.4, 200, 2400, .12);
-    // cifras que cuentan: tic-tac
-    for (let t = 8.6; t < 10.6; t += .065) { const s = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = NB; hp.type = 'highpass'; hp.frequency.value = 4200;
-      env(g, t0 + t, .001, .05 * (1 - (t - 8.6) / 2.4), .03); s.connect(hp).connect(g).connect(master); s.start(t0 + t, Math.random(), .05); }
-    campana(ac, master, rev, t0 + 10.35, [74, 81], .08);
-    // módulos que entran
-    MODS.forEach(m => { whoosh(ac, NB, master, rev, t0 + m.t - .25, .9, 300, 3200, .16); golpe(ac, master, t0 + m.t + .35, 90, .18); });
-    // subida y cuadre
-    whoosh(ac, NB, master, rev, t0 + 14.9, 1.2, 150, 1500, .1);
-    golpe(ac, master, t0 + 16.2, 110, .5); campana(ac, master, rev, t0 + 16.55, [74, 78, 81, 86], .1);
-    whoosh(ac, NB, master, rev, t0 + 17.2, 1.1, 200, 6000, .12);
-    // pulso rítmico desde que los nudos vuelan hasta el cuadre
-    for (let b = 7.4; b < 17.8; b += .5) { if (b > 15.2 && b < 16.2) continue; bombo(ac, master, t0 + b, b < 11.3 ? .32 : .42); }
-    for (let b = 11.55; b < 17.8; b += .5) { if (b > 15.2 && b < 16.2) continue; platillo(ac, NB, master, t0 + b, .05); platillo(ac, NB, master, t0 + b + .25, .025); }
+      env(g, t, .004, peak, dur); o.connect(g); o2.connect(g); g.connect(master); g.connect(dl); g.connect(rev); o.start(t); o2.start(t); o.stop(t + dur + .1); o2.stop(t + dur + .1); };
+    const tic = (t, peak) => { const sN = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); sN.buffer = NB; hp.type = 'highpass'; hp.frequency.value = 4200;
+      env(g, t, .001, peak, .03); sN.connect(hp).connect(g).connect(master); sN.start(t, Math.random(), .05); };
+    const PENTA = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84];
+    // 1) la cuerda principal se dibuja
+    { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 6;
+      bp.frequency.setValueAtTime(800, t0 + .4); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 3); g.gain.setValueAtTime(0, t0 + .4); g.gain.linearRampToValueAtTime(.06, t0 + 1.5); g.gain.linearRampToValueAtTime(0, t0 + 3.2);
+      n.connect(bp).connect(g); g.connect(master); g.connect(rev); n.start(t0 + .4); n.stop(t0 + 3.3); }
+    // 2) nudos: pulsos en pentatónica de Re
+    G.nudos.forEach(k => nota(t0 + nA(k.t), PENTA[(k.c + k.nota * 2) % PENTA.length], .07));
+    // 3) los nudos vuelan y las cifras cuentan
+    whoosh(ac, NB, master, rev, t0 + 9, 1.6, 200, 2400, .12);
+    for (let t = 10.26; t < 12.35; t += .065) tic(t0 + t, .05 * (1 - (t - 10.26) / 2.5));
+    campana(ac, master, rev, t0 + 12.1, [74, 81], .08);
+    // 4) planilla: cada celda del tareo suena, la boleta entra y cae el sello
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) { const t = t0 + 13.5 + celdaT(r, c); tic(t, .03); if (c === 0 || c === 5) nota(t, PENTA[(r + c) % PENTA.length] + 12, .035, .4); }
+    whoosh(ac, NB, master, rev, t0 + 13.5 + 2.0, .8, 300, 3500, .15);
+    golpe(ac, master, t0 + 13.5 + 2.6, 110, .2);
+    for (let t = 16.3; t < 17.1; t += .07) tic(t0 + t, .035);
+    golpe(ac, master, t0 + 13.5 + 3.72, 140, .55); campana(ac, master, rev, t0 + 13.5 + 3.75, [86, 90, 93], .08);
+    // 5) módulos que entran
+    MODS.forEach(m => { whoosh(ac, NB, master, rev, t0 + nC(m.t) - .25, .8, 300, 3200, .16); golpe(ac, master, t0 + nC(m.t) + .3, 90, .18); });
+    // 6) tablero: cada barra sube una nota; indicadores que cuentan
+    VENTAS.forEach((v, i) => nota(t0 + 21.5 + .5 + i * .1, PENTA[Math.min(i, PENTA.length - 1)], .045, .5));
+    for (let t = 21.9; t < 23.7; t += .07) tic(t0 + t, .03);
+    campana(ac, master, rev, t0 + 21.5 + 2.6, [81, 86], .07);
+    // 7) cuadre
+    golpe(ac, master, t0 + nD(16.2), 110, .5); campana(ac, master, rev, t0 + nD(16.55), [74, 78, 81, 86], .1);
+    // pulso rítmico (con pausa dramática antes del cuadre) y platillos desde la planilla
+    for (let b = 9; b < 27.4; b += .5) { if (b >= 25 && b < 25.9) continue; bombo(ac, master, t0 + b, b < 13.5 ? .3 : .42); }
+    for (let b = 13.75; b < 27.4; b += .5) { if (b >= 25 && b < 25.9) continue; platillo(ac, NB, master, t0 + b, .05); platillo(ac, NB, master, t0 + b + .25, .025); }
     // subidas antes de cada cambio de escena e impactos
-    whoosh(ac, NB, master, rev, t0 + 5.9, 1.5, 120, 9000, .14);
-    whoosh(ac, NB, master, rev, t0 + 16.5, 1.55, 100, 10000, .16);
-    [7.4, 11.3, 15.3].forEach(x => golpe(ac, master, t0 + x, 95, .35));
-    // final: impacto, caída grave, platillo largo y arpegio
-    golpe(ac, master, t0 + 18.05, 70, .8);
-    { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(58, t0 + 18.05); o.frequency.exponentialRampToValueAtTime(26, t0 + 19.6);
-      g.gain.setValueAtTime(0, t0 + 18.05); g.gain.linearRampToValueAtTime(.45, t0 + 18.08); g.gain.exponentialRampToValueAtTime(.0001, t0 + 19.9); o.connect(g).connect(master); o.start(t0 + 18.05); o.stop(t0 + 20); }
+    [[7.4, 1.6, 9000, .14], [12.3, 1.2, 6000, .1], [16.9, 1.1, 6000, .1], [20.4, 1.1, 6000, .1], [23.8, 1.2, 7000, .12], [26.05, 1.55, 10000, .16]].forEach(([a, d, f, k]) => whoosh(ac, NB, master, rev, t0 + a, d, 110, f, k));
+    [9, 13.5, 18, 21.5, 25].forEach(x => golpe(ac, master, t0 + x, 95, .35));
+    // 8) final: impacto, caída grave, platillo largo y arpegio
+    golpe(ac, master, t0 + 27.6, 70, .8);
+    { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(58, t0 + 27.6); o.frequency.exponentialRampToValueAtTime(26, t0 + 29.4);
+      g.gain.setValueAtTime(0, t0 + 27.6); g.gain.linearRampToValueAtTime(.45, t0 + 27.63); g.gain.exponentialRampToValueAtTime(.0001, t0 + 29.8); o.connect(g).connect(master); o.start(t0 + 27.6); o.stop(t0 + 30); }
     { const sN = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); sN.buffer = NB; sN.loop = true; hp.type = 'highpass'; hp.frequency.value = 2800;
-      g.gain.setValueAtTime(0, t0 + 18.05); g.gain.linearRampToValueAtTime(.13, t0 + 18.07); g.gain.exponentialRampToValueAtTime(.0001, t0 + 20); sN.connect(hp).connect(g); g.connect(master); g.connect(rev); sN.start(t0 + 18.05); sN.stop(t0 + 20.1); }
-    [62, 66, 69, 74, 78, 81].forEach((m, i) => campana(ac, master, rev, t0 + 18.25 + i * .09, [m], .07));
-    master.gain.setValueAtTime(.9, t0 + 19.2); master.gain.linearRampToValueAtTime(0, t0 + 20.2);
+      g.gain.setValueAtTime(0, t0 + 27.6); g.gain.linearRampToValueAtTime(.13, t0 + 27.62); g.gain.exponentialRampToValueAtTime(.0001, t0 + 29.8); sN.connect(hp).connect(g); g.connect(master); g.connect(rev); sN.start(t0 + 27.6); sN.stop(t0 + 30); }
+    [62, 66, 69, 74, 78, 81].forEach((m, i) => campana(ac, master, rev, t0 + 27.8 + i * .09, [m], .07));
+    master.gain.setValueAtTime(.9, t0 + 29.2); master.gain.linearRampToValueAtTime(0, t0 + 30.2);
     return {apagar(rapido) { const n = ac.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); },
       silencio(on) { const n = ac.currentTime; comp.disconnect(); if (!on) comp.connect(ac.destination); }};
   }
@@ -479,9 +608,19 @@
 #intro .i-tap .k{position:relative;width:124px;height:124px;display:grid;place-items:center;transition:transform .4s cubic-bezier(.23,1,.32,1)}
 #intro .i-tap button:hover .k{transform:scale(1.07)}#intro .i-tap button:active .k{transform:scale(.93);transition-duration:.1s}
 #intro .i-tap .n{position:relative;z-index:2;width:100%;height:100%;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 34% 28%,#FFF3D1 0%,#F4D58D 24%,#E0B25C 56%,#9C6A1C 100%);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -8px 16px rgba(90,55,10,.45),0 14px 44px rgba(224,178,92,.55),0 0 100px rgba(124,156,255,.35);animation:iRespira 2.6s ease-in-out infinite}
-#intro .i-tap .n svg{width:44px;height:44px;fill:#1B1204;margin-left:7px;filter:drop-shadow(0 1px 0 rgba(255,255,255,.45))}
+  background:radial-gradient(circle at 34% 26%,#2E4C93 0%,#16295A 48%,#0A1430 100%);
+  box-shadow:inset 0 0 0 2.5px rgba(244,213,141,.85),inset 0 2px 0 3px rgba(255,255,255,.12),inset 0 -10px 20px rgba(0,0,0,.45),0 14px 44px rgba(224,178,92,.45),0 0 100px rgba(124,156,255,.35);animation:iRespira 2.6s ease-in-out infinite}
+#intro .i-tap .n svg.bal{width:80%;height:80%;overflow:visible;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+#intro .i-tap .bal .viga{transform-origin:60px 33.5px;animation:iViga 3.6s ease-in-out infinite}
+#intro .i-tap .bal .p1{transform-origin:22px 33.5px;animation:iPlato 3.6s ease-in-out infinite}
+#intro .i-tap .bal .p2{transform-origin:98px 33.5px;animation:iPlato 3.6s ease-in-out infinite}
+#intro .i-tap .bal .chis{animation:iChispa 3.6s ease-in-out infinite;transform-origin:60px 27px}
+#intro .i-tap .pl{position:absolute;right:-4px;bottom:-4px;z-index:4;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#F4D58D,#C08A2E);box-shadow:0 0 0 3px #0B1834,0 6px 18px rgba(224,178,92,.6);animation:iRespira2 1.8s ease-in-out infinite}
+#intro .i-tap .pl svg{width:16px;height:16px;fill:#1B1204;margin-left:2px}
+@keyframes iViga{0%,100%{transform:rotate(-11deg)}22%{transform:rotate(8deg)}40%{transform:rotate(-5deg)}55%{transform:rotate(2.5deg)}66%,88%{transform:rotate(0deg)}}
+@keyframes iPlato{0%,100%{transform:rotate(11deg)}22%{transform:rotate(-8deg)}40%{transform:rotate(5deg)}55%{transform:rotate(-2.5deg)}66%,88%{transform:rotate(0deg)}}
+@keyframes iChispa{0%,62%,100%{opacity:0;transform:scale(.3)}72%{opacity:1;transform:scale(1.25)}84%{opacity:0;transform:scale(.6)}}
+@keyframes iRespira2{50%{transform:scale(1.12)}}
 #intro .i-tap .k::before{content:"";position:absolute;inset:-13px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,#F4D58D 80deg,#7C9CFF 170deg,transparent 230deg);
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));animation:iGira 2.2s linear infinite}
 #intro .i-tap .k::after{content:"";position:absolute;inset:-30px;border-radius:50%;border:1px dashed rgba(244,213,141,.4);animation:iGira 16s linear infinite reverse}
@@ -502,7 +641,7 @@
 @keyframes iGira{to{transform:rotate(360deg)}}
 @keyframes iOnda{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.4);opacity:0}}
 @keyframes iOrbita{from{transform:rotate(0deg) translateX(80px)}to{transform:rotate(360deg) translateX(80px)}}
-@keyframes iRespira{50%{transform:scale(1.045);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -8px 16px rgba(90,55,10,.45),0 18px 60px rgba(224,178,92,.75),0 0 140px rgba(124,156,255,.5)}}
+@keyframes iRespira{50%{transform:scale(1.04);box-shadow:inset 0 0 0 2.5px rgba(244,213,141,1),inset 0 2px 0 3px rgba(255,255,255,.12),inset 0 -10px 20px rgba(0,0,0,.45),0 18px 60px rgba(224,178,92,.7),0 0 140px rgba(124,156,255,.5)}}
 @keyframes iBrilla{from{background-position:100% 0}to{background-position:-160% 0}}
 @keyframes iEq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
 @keyframes iGo{35%{transform:scale(1.2);filter:brightness(1.35)}100%{transform:scale(2.6);opacity:0;filter:brightness(2)}}
@@ -561,7 +700,7 @@
       const ciclo = now => { g.setTransform(DPR, 0, 0, DPR, 0, 0); reposo(g, G, W, H, quieto ? 0 : (now - ti) / 1000); if (!quieto) idle = requestAnimationFrame(ciclo); };
       idle = requestAnimationFrame(ciclo);
       const tap = document.createElement('div'); tap.className = 'i-tap';
-      tap.innerHTML = `<button type="button" data-i="tocar" aria-label="Comenzar la presentación de Kipu con sonido"><span class="k" aria-hidden="true"><span class="r"></span><span class="r"></span><span class="r"></span><span class="o"></span><span class="o o2"></span><span class="o o3"></span><span class="n"><svg viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z"/></svg></span></span><span class="tt">Toca para comenzar</span><small><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Presentación con sonido · 20 s</small></button>`;
+      tap.innerHTML = `<button type="button" data-i="tocar" aria-label="Comenzar la presentación de Kipu con sonido"><span class="k" aria-hidden="true"><span class="r"></span><span class="r"></span><span class="r"></span><span class="o"></span><span class="o o2"></span><span class="o o3"></span><span class="n"><svg class="bal" viewBox="0 0 120 120"><defs><linearGradient id="oroBal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset=".45" stop-color="#E0B25C"/><stop offset="1" stop-color="#A8741F"/></linearGradient></defs><path d="M38 104h44l-8-10H46z" fill="url(#oroBal)"/><rect x="57.5" y="30" width="5" height="66" rx="2" fill="url(#oroBal)"/><g class="viga"><rect x="17" y="31" width="86" height="5" rx="2.5" fill="url(#oroBal)"/><g class="p1"><path d="M22 33.5 9 66M22 33.5 35 66" stroke="#E0B25C" stroke-width="1.6" fill="none"/><ellipse cx="22" cy="62.5" rx="8" ry="2.6" fill="#F4D58D"/><ellipse cx="22" cy="59.5" rx="8" ry="2.6" fill="#E0B25C"/><path d="M5 66h34a17 10 0 0 1-34 0z" fill="url(#oroBal)"/><text x="22" y="73.5" text-anchor="middle" font-family="IBM Plex Sans,system-ui,sans-serif" font-size="8.5" font-weight="700" fill="#2A1C04">D</text></g><g class="p2"><path d="M98 33.5 85 66M98 33.5 111 66" stroke="#E0B25C" stroke-width="1.6" fill="none"/><ellipse cx="98" cy="62.5" rx="8" ry="2.6" fill="#F4D58D"/><ellipse cx="98" cy="59.5" rx="8" ry="2.6" fill="#E0B25C"/><path d="M81 66h34a17 10 0 0 1-34 0z" fill="url(#oroBal)"/><text x="98" y="73.5" text-anchor="middle" font-family="IBM Plex Sans,system-ui,sans-serif" font-size="8.5" font-weight="700" fill="#2A1C04">H</text></g></g><circle cx="60" cy="27" r="5.5" fill="url(#oroBal)"/><g class="chis"><path d="M60 12v8M60 34v0M52 27h-4M72 27h-4M54 21l-3-3M66 21l3-3" stroke="#FFF1C9" stroke-width="1.6" stroke-linecap="round"/></g></svg></span><span class="pl"><svg viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z"/></svg></span></span><span class="tt">Toca para comenzar</span><small><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Presentación con sonido · 30 s</small></button>`;
       el.appendChild(tap); tap.querySelector('button').focus({preventScroll:true});
     });
     return promesa;
