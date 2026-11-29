@@ -761,6 +761,23 @@
       silencio(on) { gn.disconnect(); if (!on) gn.connect(AC.destination); }};
   }
 
+  // Pantalla encendida durante la presentación: en la app de Android con su plugin nativo (Pantalla);
+  // en el navegador y en la app instalada, con la API Wake Lock. Si nada de eso existe, no pasa nada.
+  let CANDADO = null, DESPIERTA = false;
+  function despierta(on) {
+    DESPIERTA = on;
+    try { const Cp = window.Capacitor; if (Cp && Cp.isNativePlatform && Cp.isNativePlatform()) {
+      const P = (Cp.Plugins && Cp.Plugins.Pantalla) || (Cp.registerPlugin && Cp.registerPlugin('Pantalla'));
+      const r = P && P.mantener && P.mantener({on}); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
+    try {
+      if (on && !CANDADO && 'wakeLock' in navigator && document.visibilityState === 'visible')
+        navigator.wakeLock.request('screen').then(l => { CANDADO = l; l.addEventListener('release', () => { CANDADO = null; }); if (!DESPIERTA) l.release().catch(() => {}); }).catch(() => {});
+      if (!on && CANDADO) { CANDADO.release().catch(() => {}); CANDADO = null; }
+    } catch (e) {}
+  }
+  // el navegador suelta el candado si se cambia de app o de pestaña: al volver se pide otra vez
+  document.addEventListener('visibilitychange', () => { if (DESPIERTA && document.visibilityState === 'visible') despierta(true); });
+
   // ---------- reproductor ----------
   let DPR = 1, activo = null;
   const CSS = `#intro{position:fixed;inset:0;z-index:9999;background:#060C19;opacity:1;transition:opacity .6s ease}
@@ -829,7 +846,7 @@
     const el = document.createElement('div'); el.id = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Presentación de Kipu');
     el.innerHTML = `<canvas aria-hidden="true"></canvas><p class="sr" aria-live="polite"></p>
       <div class="i-ctl"><button type="button" class="i-btn" data-i="son" aria-label="Silenciar" aria-pressed="false">${ICO_ON}</button><button type="button" class="i-btn" data-i="saltar">Saltar</button></div>`;
-    document.body.appendChild(el);
+    document.body.appendChild(el); despierta(true);
     const cv = el.querySelector('canvas'), g = cv.getContext('2d', {alpha:false}), sr = el.querySelector('.sr');
     if (LIGERO) try { Object.defineProperty(g, 'shadowBlur', {get: () => 0, set() {}}); } catch (e) {}
     let W = 0, H = 0, VW = 0, VH = 0, ESC = 1, DMAX = LIGERO ? 1.5 : 2, ema = 16, nCuadros = 0, prev = 0, arrancado = false, pista = null, buf = null, G = null, inicio = 0, raf = 0, idle = 0, audio = null, mudo = false, ultTxt = -1, terminado = false, resolver;
@@ -860,7 +877,7 @@
       el.querySelector('[data-i="saltar"]').focus({preventScroll:true});
     }
     function cerrar(rapido) {
-      if (terminado) return; terminado = true; cancelAnimationFrame(raf); cancelAnimationFrame(idle);
+      if (terminado) return; terminado = true; cancelAnimationFrame(raf); cancelAnimationFrame(idle); despierta(false);
       if (audio) audio.apagar(rapido);
       el.classList.add('fuera'); removeEventListener('resize', medir); removeEventListener('keydown', tecla, true);
       setTimeout(() => { el.remove(); activo = null; resolver(); }, 620);
