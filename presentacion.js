@@ -41,14 +41,14 @@
   // Asiento de ejemplo (cuadrado): ventas 40,000 + IGV 7,200 = cobros 22,550 + por cobrar 24,650
   const FILAS = [['10', 'Caja y bancos', 22550, 0], ['12', 'Clientes', 24650, 0], ['40', 'IGV por pagar', 0, 7200], ['70', 'Ventas', 0, 40000]];
   const TOTAL = 47200;
-  const TEXTOS = [
-    [0.6, 4.3, 'Hace más de 500 años, los incas llevaban sus cuentas con nudos: el quipu.'],
-    [4.7, 8.7, 'Cada nudo era un número. Cada cuerda, una cuenta.'],
-    [9.3, 13.2, 'Hoy, esa misma precisión vive en Kipu.'],
-    [13.8, 17.7, 'El tareo de la obra se convierte en boletas, con la tabla FTCCP 2026.'],
-    [18.3, 21.2, 'Libros contables, compras, ventas y planilla, en un solo lugar.'],
-    [21.8, 24.7, 'Reportes y estados financieros, al instante.'],
-    [25.3, 27.4, 'Cada cifra cuadra. Cada semana, a tiempo.']];
+  // Narración (audio/narracion.mp3, voz de ElevenLabs): [segundo real en que suena, desde, hasta] dentro del archivo.
+  // La última es "Bienvenido", que coincide con el logo.
+  const VOZ = [[0.95, 0, 5.8], [7.15, 6.2, 10.34], [11.75, 10.64, 14.06], [18, 14.38, 20.92], [25.5, 21.15, 26.3], [31.5, 26.55, 29.8], [38, 30.08, 33.47], [43.35, 33.72, 34.69]];
+  const FRASES = ['Hace más de 500 años, los incas llevaban sus cuentas con nudos: el quipu.', 'Cada nudo era un número. Cada cuerda, una cuenta.',
+    'Hoy, esa misma precisión vive en Kipu.', 'El tareo de la obra se convierte en boletas, con la tabla FTCCP 2026.',
+    'Libros contables, compras, ventas y planilla, en un solo lugar.', 'Reportes y estados financieros, al instante.', 'Cada cifra cuadra. Cada semana, a tiempo.'];
+  // subtítulos en segundos reales: aparecen un poco antes de la voz y se van al terminar (sin pisar al siguiente)
+  const TEXTOS = FRASES.map((f, i) => { const [a, x, y] = VOZ[i], fin = a + y - x + .6, sig = VOZ[i + 1][0] - .35; return [a - .3, Math.min(fin, sig), f]; });
   const MODS = [
     {t:11.5, tit:'Libros contables', sub:'Diario, mayor y balance', tipo:'libro'},
     {t:12.8, tit:'Compras y ventas', sub:'Registros con IGV', tipo:'barras'},
@@ -400,7 +400,7 @@
     vineta(g, W, H); destello(g, W, H, T);
     // subtítulos
     for (const [a, b, s] of TEXTOS) {
-      const v = seg(T, a, a + .45) * (1 - seg(T, b - .4, b)); if (!v) continue;
+      const v = seg(TR, a, a + .35) * (1 - seg(TR, b - .35, b)); if (!v) continue;
       const fs = Math.max(15, Math.min(W * .042, 24)); g.font = `500 ${fs}px ${FONT}`;
       const ls = envolver(g, s, Math.min(W * .86, 720)), y0 = H * (G.port ? .82 : .85) - (ls.length - 1) * fs * .7 + (1 - v) * 8;
       g.globalAlpha = v; ls.forEach((l, i) => texto(g, l, W / 2, y0 + i * fs * 1.4, fs, C.ink, 500)); g.globalAlpha = 1;
@@ -645,7 +645,7 @@
   function partitura(ac, G) {
     const T0 = ac.currentTime + .08, R = x => T0 + real(x);
     const master = ac.createGain(), comp = ac.createDynamicsCompressor();
-    master.gain.value = .9; comp.threshold.value = -14; comp.ratio.value = 3; master.connect(comp).connect(ac.destination);
+    const baja = ac.createGain(); master.gain.value = .9; comp.threshold.value = -14; comp.ratio.value = 3; master.connect(comp).connect(baja).connect(ac.destination);
     const rev = ac.createConvolver(), revG = ac.createGain(); rev.buffer = impulso(ac, 3); revG.gain.value = .32; rev.connect(revG).connect(master);
     const dl = ac.createDelay(1), fb = ac.createGain(), dlG = ac.createGain(); dl.delayTime.value = .33; fb.gain.value = .3; dlG.gain.value = .22;
     dl.connect(fb).connect(dl); dl.connect(dlG).connect(master);
@@ -713,7 +713,12 @@
     [[30.6, [74, 81]], [32.6, [78, 86]]].forEach(([x, ns]) => campana(ac, master, rev, R(x), ns, .045));   // destellos suaves mientras el logo permanece
     master.gain.setValueAtTime(.9, R(33.6)); master.gain.linearRampToValueAtTime(0, R(35.2));
     return {apagar(rapido) { const n = ac.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); },
-      silencio(on) { const n = ac.currentTime; comp.disconnect(); if (!on) comp.connect(ac.destination); }};
+      silencio(on) { baja.disconnect(); if (!on) baja.connect(ac.destination); }, agachar(t0) { agachar(baja, t0); }};
+  }
+  // Baja la música (a ~35 %) mientras suena cada frase de la narración y la sube al terminar
+  function agachar(nodo, t0) {
+    const gn = nodo.gain; gn.setValueAtTime(1, t0);
+    VOZ.forEach(([a, x, y]) => { const i = t0 + a, f = i + y - x; gn.setValueAtTime(1, i - .3); gn.linearRampToValueAtTime(.35, i); gn.setValueAtTime(.35, f); gn.linearRampToValueAtTime(1, f + .5); });
   }
   function whoosh(ac, NB, out, rev, t, d, f0, f1, peak) {
     const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = NB; s.loop = true; bp.type = 'bandpass'; bp.Q.value = .9;
@@ -756,8 +761,18 @@
     try { const sr = 32000, oac = new OAC(2, Math.ceil(sr * (DUR + 1.5)), sr); partitura(oac, G); const r = oac.startRendering(); return r && r.then ? r : null; } catch (e) { return null; }
   }
   function sonarPista(buf) {
-    const src = AC.createBufferSource(), gn = AC.createGain(); src.buffer = buf; src.connect(gn).connect(AC.destination); src.start(AC.currentTime + .03);
+    const src = AC.createBufferSource(), gn = AC.createGain(), baja = AC.createGain(), t0 = AC.currentTime + .03; src.buffer = buf; src.connect(gn).connect(baja).connect(AC.destination); src.start(t0);
     return {apagar(rapido) { const n = AC.currentTime; gn.gain.cancelScheduledValues(n); gn.gain.setValueAtTime(gn.gain.value, n); gn.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); try { src.stop(n + .7); } catch (e) {} },
+      silencio(on) { baja.disconnect(); if (!on) baja.connect(AC.destination); }, agachar(t0) { agachar(baja, t0); }};
+  }
+  // Narración: se descarga al abrir la presentación y se decodifica cuando hay contexto de audio
+  let VOZ_DATOS = null;
+  function bajarVoz() { if (!VOZ_DATOS) VOZ_DATOS = fetch('audio/narracion.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }); VOZ_DATOS.catch(() => { VOZ_DATOS = null; }); return VOZ_DATOS; }
+  function decodificar(ab) { return new Promise((ok, mal) => { try { const r = AC.decodeAudioData(ab.slice(0), ok, mal); if (r && r.then) r.then(ok, mal); } catch (e) { mal(e); } }); }
+  function sonarVoz(vbuf, t0) {
+    const gn = AC.createGain(); gn.gain.value = 1.15; gn.connect(AC.destination); const fuentes = [];
+    VOZ.forEach(([a, x, y]) => { const s = AC.createBufferSource(); s.buffer = vbuf; s.connect(gn); s.start(t0 + a, x, y - x); fuentes.push(s); });
+    return {apagar(rapido) { const n = AC.currentTime; gn.gain.cancelScheduledValues(n); gn.gain.setValueAtTime(gn.gain.value, n); gn.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); fuentes.forEach(s => { try { s.stop(n + .7); } catch (e) {} }); },
       silencio(on) { gn.disconnect(); if (!on) gn.connect(AC.destination); }};
   }
 
@@ -855,30 +870,34 @@
       ESC = clamp(H > W * 1.1 ? Math.min(W / 390, H / 844) : Math.min(W / 1280, H / 760), .9, 3); VW = W / ESC; VH = H / ESC; G = armar(VW, VH); g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); };
     medir(); addEventListener('resize', medir);
     if (LIGERO) { pista = pregrabar(G); if (pista) pista.then(b => { buf = b; }, () => { pista = null; }); }
+    let vozP = bajarVoz(), vbuf = null, voz = null, vdec = false;
+    const prepVoz = () => { if (vozP && !vdec && AC) { vdec = true; vozP = vozP.then(decodificar).then(b => { vbuf = b; }, () => {}).then(() => { vozP = null; }); } };
     function bucle(ahora) {
       const t = inicio ? (ahora - inicio) / 1000 : 0;
       // si el equipo no alcanza ~40 cuadros por segundo, se dibuja con menos píxeles
       if (prev) { ema = ema * .9 + Math.min(ahora - prev, 100) * .1; if (++nCuadros > 40 && ema > 25 && DMAX > 1) { DMAX = Math.max(1, DMAX - .5); nCuadros = 0; ema = 16; medir(); } } prev = ahora;
       g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); cuadro(g, G, VW, VH, historia(Math.min(t, DUR)), getNombre, Math.min(t, DUR));
-      const th = historia(t), i = TEXTOS.findIndex(([a, b]) => th >= a && th < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
+      const i = TEXTOS.findIndex(([a, b]) => t >= a && t < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
       if (t >= DUR - .5) return cerrar(false);
       raf = requestAnimationFrame(bucle);
     }
     function arrancar() {
       if (arrancado || terminado) return;
-      if (pista && !buf) {   // la música aún se está pregrabando: se espera (como máximo 15 s) con el quipu en reposo
+      prepVoz();   // la narración se decodifica una vez que existe el contexto de audio
+      if ((pista && !buf) || vozP) {   // la música o la voz aún se preparan: se espera (como máximo 15 s) con el quipu en reposo
         reposar(); const esp = document.createElement('p'); esp.className = 'i-esp'; esp.textContent = 'Preparando la presentación…'; el.appendChild(esp);
-        const seguir = () => { clearTimeout(tope); esp.remove(); pista = null; arrancar(); }, tope = setTimeout(seguir, 15000);
-        pista.then(seguir, seguir); return;
+        const seguir = () => { clearTimeout(tope); esp.remove(); pista = null; vozP = null; arrancar(); }, tope = setTimeout(seguir, 15000);
+        Promise.all([pista, vozP]).then(seguir, seguir); return;
       }
       arrancado = true; cancelAnimationFrame(idle);
       try { if (AC && AC.state === 'running') audio = buf ? sonarPista(buf) : partitura(AC, G); } catch (e) { audio = null; }
+      try { if (AC && AC.state === 'running' && vbuf) { const t0 = AC.currentTime + .08; voz = sonarVoz(vbuf, t0); if (audio && audio.agachar) audio.agachar(t0); if (mudo) voz.silencio(true); } } catch (e) { voz = null; }
       inicio = performance.now() + 80; raf = requestAnimationFrame(bucle);
       el.querySelector('[data-i="saltar"]').focus({preventScroll:true});
     }
     function cerrar(rapido) {
       if (terminado) return; terminado = true; cancelAnimationFrame(raf); cancelAnimationFrame(idle); despierta(false);
-      if (audio) audio.apagar(rapido);
+      if (audio) audio.apagar(rapido); if (voz) voz.apagar(rapido);
       el.classList.add('fuera'); removeEventListener('resize', medir); removeEventListener('keydown', tecla, true);
       setTimeout(() => { el.remove(); activo = null; resolver(); }, 620);
     }
@@ -887,8 +906,8 @@
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-i]'); if (!b) return;
       if (b.dataset.i === 'saltar') cerrar(true);
-      if (b.dataset.i === 'son') { mudo = !mudo; b.innerHTML = mudo ? ICO_OFF : ICO_ON; b.setAttribute('aria-pressed', String(mudo)); b.setAttribute('aria-label', mudo ? 'Activar sonido' : 'Silenciar'); if (audio) audio.silencio(mudo); }
-      if (b.dataset.i === 'tocar') { preparar(); campanilla(); const tp = el.querySelector('.i-tap'); tecleo(); tp.classList.add('go'); tp.querySelector('.tt').textContent = 'Preparando tus cuentas…'; b.disabled = true;
+      if (b.dataset.i === 'son') { mudo = !mudo; b.innerHTML = mudo ? ICO_OFF : ICO_ON; b.setAttribute('aria-pressed', String(mudo)); b.setAttribute('aria-label', mudo ? 'Activar sonido' : 'Silenciar'); if (audio) audio.silencio(mudo); if (voz) voz.silencio(mudo); }
+      if (b.dataset.i === 'tocar') { preparar(); prepVoz(); campanilla(); const tp = el.querySelector('.i-tap'); tecleo(); tp.classList.add('go'); tp.querySelector('.tt').textContent = 'Preparando tus cuentas…'; b.disabled = true;
         setTimeout(() => { tp.remove(); if (!terminado) arrancar(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 2150); }
     });
     activo = {promesa, cerrar};
