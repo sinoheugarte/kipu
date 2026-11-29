@@ -7,3 +7,14 @@ Thumbs.db
 legacy/
 datos/
 .claude/
+
+# App de Android (Capacitor)
+android-app/node_modules/
+android-app/android/.gradle/
+android-app/android/app/build/
+android-app/android/build/
+android-app/android/local.properties
+*.apk
+*.keystore
+*.jks
+descargas/

@@ -1,0 +1,11 @@
+{
+  "appId": "pe.kipu.app",
+  "appName": "Kipu",
+  "webDir": "www",
+  "server": {
+    "url": "https://sinoheugarte.github.io/kipu/",
+    "errorPath": "index.html",
+    "allowNavigation": ["sinoheugarte.github.io", "*.supabase.co"]
+  },
+  "android": { "backgroundColor": "#060C19" }
+}
