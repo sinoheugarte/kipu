@@ -370,7 +370,10 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 @keyframes sugEntra{from{opacity:0;transform:translate(-50%,24px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (max-width:520px){.sug-inst{flex-wrap:wrap}.sug-inst .acc{width:100%;justify-content:flex-end}}
 @media (prefers-reduced-motion:reduce){.sug-inst{animation:none}}
-.sug-inst.sug-act{z-index:9000;top:auto}
+/* Aviso de versión nueva: arriba, bajo la barra de estado del teléfono, por encima de cualquier ventana */
+.sug-inst.sug-act{z-index:9000;top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto;animation-name:actBaja}
+.sug-inst.sug-act.fuera{transform:translate(-50%,-16px)}
+@keyframes actBaja{from{opacity:0;transform:translate(-50%,-24px)}to{opacity:1;transform:translate(-50%,0)}}
 .pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 
 /* ---- Pulido visual: encabezados con identidad, entradas escalonadas, brillo y profundidad ---- */
@@ -2493,7 +2496,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v15';
+const VERSION_APP = 'kipu-v16';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
