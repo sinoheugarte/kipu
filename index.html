@@ -351,7 +351,28 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 .emp-mods{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .emp-card.nueva{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(148,170,214,.3)}
 .emp-card.nueva .emp-mono{background:rgba(124,156,255,.14);color:#BFD0FF}
-.acc-inst{width:100%;margin-top:10px;color:#BFD0FF}
+.acc-app{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin-top:18px;padding:14px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(224,178,92,.13),rgba(124,156,255,.1));box-shadow:inset 0 0 0 1px rgba(224,178,92,.38)}
+.acc-app[hidden]{display:none}
+.acc-app-ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(224,178,92,.18);color:#F4D58D}
+.acc-app-ic .ic{width:22px;height:22px}
+.acc-app-txt b{display:block;font-size:14px;color:#fff;font-weight:600}
+.acc-app-txt small{display:block;color:#B9C3D4;font-size:12.5px;line-height:1.4;margin-top:2px}
+.btn.acc-app-btn{background:transparent;border-color:#E0B25C;color:#F4D58D;font-weight:600}
+.btn.acc-app-btn:hover{background:rgba(224,178,92,.16)}
+@media (max-width:400px){.acc-app{grid-template-columns:auto 1fr}.btn.acc-app-btn{grid-column:1 / -1;width:100%}}
+/* sugerencia dentro de la app */
+.sug-inst{position:fixed;z-index:70;right:max(20px,env(safe-area-inset-right,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));width:min(380px,calc(100vw - 32px));
+  display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:14px 14px 12px;border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);
+  opacity:0;transform:translateY(16px) scale(.98);transition:opacity .3s,transform var(--spring-ms,420ms) var(--spring,cubic-bezier(.23,1,.32,1))}
+.sug-inst[hidden]{display:none}.sug-inst.on{opacity:1;transform:none}
+.sug-inst .si-ic{grid-row:span 2;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.sug-inst .si-ic .ic{width:22px;height:22px}
+.sug-inst b{font-size:14px;font-weight:600;padding-right:26px}.sug-inst p{margin:0;font-size:13px;color:var(--ink-2);line-height:1.4}
+.sug-inst .si-acc{grid-column:2;display:flex;gap:8px;margin-top:8px}
+.sug-inst .si-x{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0}
+@media (max-width:640px){.sug-inst{left:16px;right:16px;width:auto;bottom:max(16px,env(safe-area-inset-bottom,0px))}}
+@media (prefers-reduced-motion:reduce){.sug-inst{transition:opacity .2s;transform:none}}
 .pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 
 /* ---- Pulido visual: encabezados con identidad, entradas escalonadas, brillo y profundidad ---- */
@@ -429,6 +450,7 @@ img{max-width:100%}
 <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
@@ -483,6 +505,13 @@ img{max-width:100%}
     </header>
     <main id="view" tabindex="-1"></main>
   </div>
+</div>
+<div class="sug-inst" id="sugInst" role="region" aria-labelledby="sugInstTit" hidden>
+  <span class="si-ic" aria-hidden="true"><svg class="ic"><use href="#i-phone"/></svg></span>
+  <b id="sugInstTit">Instala Kipu en este dispositivo</b>
+  <p>Ábrela con un toque desde tu pantalla de inicio o escritorio, a pantalla completa.</p>
+  <span class="si-acc"><button type="button" class="btn primary" data-act="instalar"><svg class="ic"><use href="#i-down"/></svg>Instalar</button><button type="button" class="btn ghost" data-act="sugNo">Ahora no</button></span>
+  <button type="button" class="btn icon ghost si-x" data-act="sugNo" aria-label="Cerrar sugerencia"><svg class="ic"><use href="#i-x"/></svg></button>
 </div>
 <div id="modalRoot"></div>
 <input type="file" id="fTareo" accept=".xlsx,.xls,.xlsm" hidden>
@@ -772,7 +801,9 @@ function pantallaIngreso(aviso) {
       <button class="btn primary grande" type="submit">Ingresar</button>
     </form>
     <p class="acc-pie">¿Olvidaste tu contraseña? El administrador puede asignarte una nueva.</p>
-    <button type="button" class="btn ghost acc-inst" data-act="instalar" hidden><svg class="ic"><use href="#i-down"/></svg>Instalar Kipu en este dispositivo</button></div>`, 'ingreso');
+    <div class="acc-app" data-inst hidden><span class="acc-app-ic" aria-hidden="true"><svg class="ic"><use href="#i-phone"/></svg></span>
+      <div class="acc-app-txt"><b>Descarga Kipu como aplicación</b><small>Ábrela desde tu pantalla de inicio o tu escritorio, a pantalla completa y sin buscarla en el navegador.</small></div>
+      <button type="button" class="btn acc-app-btn" data-act="instalar"><svg class="ic"><use href="#i-down"/></svg>Instalar</button></div></div>`, 'ingreso');
 }
 function pantallaPrimerAdmin() {
   mostrarAcceso(`<div class="acc-card" role="region" aria-labelledby="accTit">
@@ -850,6 +881,7 @@ function pantallaEmpresas(q = '') {
 async function entrarEmpresa(emp) {
   try { localStorage.setItem('kipu-empresa', emp.id); sessionStorage.setItem('kipu-volver', '1'); } catch (e) {}
   ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp); animarEntrada();
+  setTimeout(sugerirInstalar, 2500);
 }
 async function salir() { try { sessionStorage.removeItem('kipu-volver'); } catch (e) {} if (SES.canal) sb.removeChannel(SES.canal); await sb.auth.signOut(); location.reload(); }
 
@@ -2422,19 +2454,41 @@ const esNativa = () => !!(window.Capacitor && window.Capacitor.isNativePlatform 
 const enStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let PROMPT_INST = null;
-const puedeInstalar = () => !esNativa() && !enStandalone() && !!(PROMPT_INST || esIOS());
-function refrescarInstalar() { const v = puedeInstalar(); document.querySelectorAll('[data-act="instalar"]').forEach(b => b.hidden = !v); }
+const esAndroid = () => /android/i.test(navigator.userAgent);
+const puedeInstalar = () => !esNativa() && !enStandalone();
+function refrescarInstalar() {
+  const v = puedeInstalar();
+  document.querySelectorAll('[data-act="instalar"], [data-inst]').forEach(b => { if (!b.closest('[data-inst], #sugInst') || b.matches('[data-inst]')) b.hidden = !v; });
+  if (!v) cerrarSugInst(false);
+}
+const INST_NO = 'kipu-instalar-no';
+function sugerirInstalar() {
+  const s = $('#sugInst'); if (!s || !puedeInstalar() || $('#app').hidden || !s.hidden) return;
+  try { if (Date.now() - (+localStorage.getItem(INST_NO) || 0) < 7 * 864e5) return; } catch (e) {}
+  s.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('on')));
+}
+function cerrarSugInst(recordar) {
+  const s = $('#sugInst'); if (!s || s.hidden) return;
+  s.classList.remove('on'); setTimeout(() => { if (!s.classList.contains('on')) s.hidden = true; }, 320);
+  if (recordar) try { localStorage.setItem(INST_NO, String(Date.now())); } catch (e) {}
+}
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); PROMPT_INST = e; refrescarInstalar(); });
 addEventListener('appinstalled', () => { PROMPT_INST = null; refrescarInstalar(); toast('Kipu quedó instalada en este dispositivo.'); });
 async function instalar() {
   if (PROMPT_INST) { PROMPT_INST.prompt(); try { await PROMPT_INST.userChoice; } catch (e) {} PROMPT_INST = null; refrescarInstalar(); return; }
-  openModal(`<header><h2>Instalar Kipu en tu iPhone o iPad</h2></header><div class="body"><ol class="pasos">
-    <li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadrado con una flecha hacia arriba).</li>
-    <li>Elige <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.</li></ol>
+  const [tit, pasos] = esIOS()
+    ? ['Instalar Kipu en tu iPhone o iPad', ['Abre esta página en <b>Safari</b>.', 'Toca el botón <b>Compartir</b> (el cuadrado con una flecha hacia arriba).', 'Elige <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.']]
+    : esAndroid()
+    ? ['Instalar Kipu en tu celular', ['Abre esta página en <b>Chrome</b>.', 'Toca el menú de tres puntos, arriba a la derecha.', 'Elige <b>Instalar aplicación</b> o <b>Agregar a pantalla de inicio</b> y confirma.']]
+    : ['Instalar Kipu en tu computadora', ['Abre esta página en <b>Chrome</b> o <b>Edge</b>.', 'Haz clic en el ícono de instalar, al final de la barra de direcciones, o abre el menú de tres puntos.', 'Elige <b>Instalar Kipu</b> y confirma. Si usas Firefox o Safari en Mac, ábrela en Chrome o Edge.']];
+  openModal(`<header><h2>${tit}</h2></header><div class="body"><ol class="pasos">${pasos.map(x => `<li>${x}</li>`).join('')}</ol>
     <p class="hint">Kipu aparecerá con su ícono y se abrirá en su propia ventana, como una app.</p></div>
     <footer><span style="margin-left:auto"><button class="btn primary" data-act="close">Entendido</button></span></footer>`);
 }
-document.addEventListener('click', e => { if (e.target.closest('[data-act="instalar"]')) instalar(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-act="instalar"]')) { if (e.target.closest('#sugInst')) cerrarSugInst(false); instalar(); }
+  if (e.target.closest('[data-act="sugNo"]')) cerrarSugInst(true);
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa()) {
   // Cuando se publica una versión nueva, el service worker nuevo toma el control y la página se recarga una vez
   const habia = !!navigator.serviceWorker.controller; let recargada = false;

@@ -2,7 +2,7 @@
 // La app (index.html) se pide primero a la red y, si no hay conexión, se usa la última copia.
 // Las bibliotecas de CDN se sirven desde la copia guardada y se renuevan en segundo plano.
 // Los datos (Supabase) nunca se guardan aquí: siempre van directo a la base.
-const VERSION = 'kipu-v10';
+const VERSION = 'kipu-v11';
 const APP = ['./', './index.html', './presentacion.js', './manifest.webmanifest', './iconos/kipu-192.png', './iconos/kipu-512.png', './iconos/apple-touch-icon.png'];
 const CDN = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
