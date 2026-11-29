@@ -96,7 +96,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .sync i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .sync.on i{background:var(--ok)} .sync.local i{background:var(--warn)} .sync.err i{background:var(--bad)}
-main{width:100%;max-width:1480px;padding-block:24px 64px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+main{width:100%;padding-block:24px 64px;padding-left:max(clamp(24px,1.6vw,40px),env(safe-area-inset-left,0px));padding-right:max(clamp(24px,1.6vw,40px),env(safe-area-inset-right,0px))}
 .only-m{display:none!important}
 .scrim{display:none}
 .stats.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -180,8 +180,15 @@ table.stick tbody tr:hover td:first-child{background:var(--surface-2)}
 .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.acc{background:var(--info-bg);color:var(--info)} .pill.warn{background:var(--warn-bg);color:var(--warn)}
 .empty{padding:40px 24px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--ink);font-size:15px;font-weight:600;margin-bottom:6px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
-.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:stretch}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:stretch}
+/* Pantallas anchas de PC: el contenido ocupa todo el ancho; indicadores en una sola fila y gráficos más altos */
+@media (min-width:1500px){
+  .stats.s3,.stats.s4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .vb-plot{height:220px}
+  .grid2,.grid3{gap:20px}
+}
+@media (min-width:1900px){.vb-plot{height:260px}}
 .ef h3,.panel h3{font-size:15px;font-weight:600;margin:0;padding:14px 16px;border-bottom:1px solid var(--line)}
 .ef table td{border-bottom:none;padding:5px 16px}
 .ef tr.sum td{border-top:1px solid var(--line);font-weight:600}
@@ -2523,7 +2530,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v19';
+const VERSION_APP = 'kipu-v20';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
