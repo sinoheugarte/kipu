@@ -3,7 +3,7 @@
   "short_name": "Kipu",
   "description": "Contabilidad y planilla de construcción civil para empresas peruanas.",
   "lang": "es-PE",
-  "id": "./",
+  "id": "/kipu/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
