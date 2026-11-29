@@ -1,3 +1,6 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kipu · Contabilidad y planillas</title>
@@ -304,7 +307,8 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
   --accent:#7C9CFF;--accent-ink:#071027;--accent-soft:#1A2850;--ok:#4ADE9A;--ok-bg:#0F2B20;--warn:#F2C063;--warn-bg:#33260C;--bad:#FF8C82;--bad-bg:#3A1716;--info:#93B4FF;--info-bg:#172548;
   --grad:linear-gradient(135deg,#5B7CFA 0%,#4C9DF0 55%,#2FB8D2 100%);--brillo:0 1px 0 rgba(255,255,255,.22) inset,0 10px 28px -10px rgba(76,140,255,.7)}
 .acceso[data-modo="empresas"],.acceso[data-modo="admin"]{justify-content:flex-start}
-#quipu{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#quipu{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .4s}
+.acceso[data-modo="empresas"] #quipu,.acceso[data-modo="admin"] #quipu{opacity:.22}
 #accesoPanel{position:relative;width:100%;display:flex;justify-content:center}
 .acc-card{position:relative;width:min(420px,100%);padding:30px 28px 24px;border-radius:22px;background:rgba(13,22,42,.66);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
   box-shadow:0 0 0 1px rgba(148,170,214,.16),0 40px 90px -30px rgba(0,0,0,.8);animation:pop var(--spring-ms,420ms) var(--spring,cubic-bezier(.23,1,.32,1))}
@@ -338,6 +342,15 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 @media (prefers-reduced-transparency:reduce){.acc-card,.emp-card{background:#0F1A30;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (max-width:600px){.acc-yo{margin-left:0;width:100%}.acc-card{padding:24px 20px 20px}}
 </style>
+<style>
+/* Base del documento */
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-size:14px}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -746,7 +759,9 @@ async function iniciarSesion(user) {
 }
 async function recargarEmpresas() {
   const [{data:emps}, {data:mems}] = await Promise.all([sb.from('empresas').select('*').order('razon'), sb.from('miembros').select('*').eq('user_id', SES.user.id)]);
-  SES.empresas = (emps || []).filter(e => e.activo || esAdmin()); SES.permisos = Object.fromEntries((mems || []).map(m => [m.empresa_id, m.permiso]));
+  SES.permisos = Object.fromEntries((mems || []).map(m => [m.empresa_id, m.permiso]));
+  // La base ya filtra por empresa (RLS); este filtro es una segunda barrera en la interfaz
+  SES.empresas = (emps || []).filter(e => esAdmin() || (e.activo && SES.permisos[e.id]));
 }
 const chipsMod = e => Object.entries(MODULOS).filter(([k]) => (e.modulos || {})[k] !== false).map(([, n]) => `<span class="pill">${esc(n.split(',')[0])}</span>`).join('');
 function pantallaEmpresas(q = '') {
@@ -1734,6 +1749,7 @@ const kfmt = v => v >= 1e6 ? nf1.format(v / 1e6) + ' M' : v >= 1e3 ? nf1.format(
 // Barras verticales de una sola serie: extremo superior redondeado 4px, anclado a la base; grilla tenue; valor rotulado solo en la barra mayor
 function barras(data, titulo) {
   const top = Math.max(...data.map(d => d.v), 0), max = niceMax(top), pc = v => (v / max * 100).toFixed(2) + '%';
+  if (!(top > 0)) return `<p class="empty" style="padding:28px 8px"><b>Sin movimientos todavía</b>El gráfico aparece cuando haya importes registrados.</p>`;
   const s = `<div class="vb" role="img" aria-label="${esc(titulo)}"><div class="vb-plot">${[0, 1, 2, 3, 4].map(i => `<div class="vb-g ${i ? '' : 'base'}" style="bottom:${i * 25}%"><span>${kfmt(max * i / 4)}</span></div>`).join('')}
     <div class="vb-cols">${data.map(d => `<div class="vb-c">${d.v > 0 ? `<div class="vb-b" tabindex="0" data-tip="${esc(d.l + ': ' + pago(d.v))}" aria-label="${esc(d.l + ': ' + pago(d.v))}" style="height:${pc(d.v)}">${d.v === top ? `<span class="vb-v">${kfmt(d.v)}</span>` : ''}</div>` : ''}</div>`).join('')}</div></div>
     <div class="vb-x">${data.map(d => `<span>${esc(d.c || d.l)}</span>`).join('')}</div></div>`;
@@ -2298,3 +2314,5 @@ const ocultarIconos = r => r.querySelectorAll('svg.ic:not([aria-hidden])').forEa
 ocultarIconos(document); new MutationObserver(() => ocultarIconos(document)).observe(document.body, {childList:true, subtree:true});
 init();
 </script>
+</body>
+</html>
