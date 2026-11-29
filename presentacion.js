@@ -1,9 +1,29 @@
-// Kipu · presentación de entrada (35 s) con música y efectos, dibujada en vivo.
+// Kipu · presentación de entrada (50 s) con música y efectos, dibujada en vivo.
 // Canvas + Web Audio: nítida en cualquier pantalla, sin archivos de video ni de audio.
 // Se muestra cada vez que alguien ingresa con usuario y contraseña. Siempre se puede saltar.
 (function () {
   'use strict';
-  const DUR = 35;   // 30 s de historia + 5 s con el logo en pantalla
+  const DUR = 50, HIST = 35;   // 50 s reales; las escenas se escribieron sobre una historia de 35 s
+  // Cada escena conserva su ritmo y luego se queda más tiempo en pantalla, con la transición en cámara lenta.
+  // TIEMPO = (segundo real, segundo de la historia); entre los puntos, una curva monótona y suave.
+  const TIEMPO = [[0, 0], [11, 9], [14.5, 12.5], [17.5, 13.5], [21.6, 17.6], [25, 18], [27.9, 20.9], [31, 21.5], [33.6, 24.1], [37.5, 25], [39, 26.5], [42, 27.6], [44.4, 30], [50, 35]];
+  const PEND = (() => {
+    const n = TIEMPO.length, h = [], d = [], m = [];
+    for (let i = 0; i < n - 1; i++) { h.push(TIEMPO[i + 1][0] - TIEMPO[i][0]); d.push((TIEMPO[i + 1][1] - TIEMPO[i][1]) / h[i]); }
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 3 * (h[i - 1] + h[i]) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i]);
+    return m;
+  })();
+  function historia(x) {   // segundo real → segundo de la historia
+    const n = TIEMPO.length; if (x <= 0) return x; if (x >= DUR) return HIST + x - DUR;
+    let i = 0; while (x > TIEMPO[i + 1][0]) i++;
+    const [x0, y0] = TIEMPO[i], [x1, y1] = TIEMPO[i + 1], h = x1 - x0, s = (x - x0) / h, s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * y0 + (s3 - 2 * s2 + s) * h * PEND[i] + (3 * s2 - 2 * s3) * y1 + (s3 - s2) * h * PEND[i + 1];
+  }
+  function real(o) {   // segundo de la historia → segundo real (para el sonido)
+    if (o <= 0) return o; if (o >= HIST) return DUR + o - HIST;
+    let a = 0, b = DUR; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (historia(m) < o) a = m; else b = m; } return (a + b) / 2;
+  }
   const C = {bg:'#060C19', bg2:'#0B1834', gold:'#E0B25C', gold2:'#F4D58D', blue:'#7C9CFF', blue2:'#3E63DD', ink:'#E8EDF6', muted:'#94A6C8', line:'rgba(148,170,214,.18)', ok:'#4ADE9B'};
   const FONT = '"IBM Plex Sans", system-ui, sans-serif', MONO = '"IBM Plex Mono", ui-monospace, monospace';
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -158,8 +178,8 @@
     return [fila[2] ? G.colX[1] - 8 : G.colX[2] - 8, y];
   }
 
-  function cuadro(g, G, W, H, T, nombre) {
-    fondo(g, W, H, T);
+  function cuadro(g, G, W, H, T, nombre, TR = T) {
+    fondo(g, W, H, TR);
     const M = mapa(T), t = M.to, u = Math.min(W, H) / 100, z = camara(T);
     g.save(); g.translate(W / 2, H * .45); g.scale(z, z); g.translate(-W / 2, -H * .45);
 
@@ -374,7 +394,7 @@
     // barra de avance
     g.fillStyle = 'rgba(148,170,214,.14)'; g.fillRect(0, H - 3, W, 3);
     const pg = g.createLinearGradient(0, 0, W, 0); pg.addColorStop(0, C.gold); pg.addColorStop(1, C.blue);
-    g.fillStyle = pg; g.fillRect(0, H - 3, W * clamp(T / DUR), 3);
+    g.fillStyle = pg; g.fillRect(0, H - 3, W * clamp(TR / DUR), 3);
   }
 
   // Tarjeta oscura y franja de indicadores (etiqueta arriba, cifra que cuenta abajo, divisiones de 1 px)
@@ -609,7 +629,7 @@
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } return b; }
 
   function partitura(ac, G) {
-    const t0 = ac.currentTime + .08;
+    const T0 = ac.currentTime + .08, R = x => T0 + real(x);
     const master = ac.createGain(), comp = ac.createDynamicsCompressor();
     master.gain.value = .9; comp.threshold.value = -14; comp.ratio.value = 3; master.connect(comp).connect(ac.destination);
     const rev = ac.createConvolver(), revG = ac.createGain(); rev.buffer = impulso(ac, 3); revG.gain.value = .32; rev.connect(revG).connect(master);
@@ -621,7 +641,7 @@
     // colchón armónico: Re menor → Si bemol → Sol menor → Fa → Do → La → Re mayor
     const acordes = [[0, 9.2, [50, 57, 62, 65]], [9, 13.7, [46, 53, 58, 62]], [13.5, 18.2, [43, 55, 58, 62]], [18, 21.7, [53, 57, 60, 65]], [21.5, 25.2, [48, 55, 60, 64]], [25, 27.8, [45, 57, 61, 64]], [27.6, 35.6, [50, 57, 62, 66, 69]]];
     acordes.forEach(([a, b, notas], ci) => {
-      const fin = ci === acordes.length - 1, ta = t0 + a, tb = t0 + b, lp = ac.createBiquadFilter(), g = ac.createGain();
+      const fin = ci === acordes.length - 1, ta = R(a), tb = R(b), lp = ac.createBiquadFilter(), g = ac.createGain();
       lp.type = 'lowpass'; lp.Q.value = .7; lp.frequency.setValueAtTime(500, ta); lp.frequency.linearRampToValueAtTime(fin ? 2600 : 1600, tb);
       g.gain.setValueAtTime(0, ta); g.gain.linearRampToValueAtTime(fin ? .9 : .75, ta + 1.2); g.gain.setValueAtTime(fin ? .9 : .75, tb - 1); g.gain.linearRampToValueAtTime(0, tb);
       lp.connect(g); g.connect(master); g.connect(rev);
@@ -638,45 +658,46 @@
     const PENTA = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84];
     // 1) la cuerda principal se dibuja
     { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 6;
-      bp.frequency.setValueAtTime(800, t0 + .4); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 3); g.gain.setValueAtTime(0, t0 + .4); g.gain.linearRampToValueAtTime(.06, t0 + 1.5); g.gain.linearRampToValueAtTime(0, t0 + 3.2);
-      n.connect(bp).connect(g); g.connect(master); g.connect(rev); n.start(t0 + .4); n.stop(t0 + 3.3); }
+      bp.frequency.setValueAtTime(800, R(.4)); bp.frequency.exponentialRampToValueAtTime(5000, R(3)); g.gain.setValueAtTime(0, R(.4)); g.gain.linearRampToValueAtTime(.06, R(1.5)); g.gain.linearRampToValueAtTime(0, R(3.2));
+      n.connect(bp).connect(g); g.connect(master); g.connect(rev); n.start(R(.4)); n.stop(R(3.3)); }
     // 2) nudos: pulsos en pentatónica de Re
-    G.nudos.forEach(k => nota(t0 + nA(k.t), PENTA[(k.c + k.nota * 2) % PENTA.length], .07));
+    G.nudos.forEach(k => nota(R(nA(k.t)), PENTA[(k.c + k.nota * 2) % PENTA.length], .07));
     // 3) los nudos vuelan y las cifras cuentan
-    whoosh(ac, NB, master, rev, t0 + 9, 1.6, 200, 2400, .12);
-    for (let t = 10.26; t < 12.35; t += .065) tic(t0 + t, .05 * (1 - (t - 10.26) / 2.5));
-    campana(ac, master, rev, t0 + 12.1, [74, 81], .08);
+    whoosh(ac, NB, master, rev, R(9), 1.6, 200, 2400, .12);
+    for (let t = 10.26; t < 12.35; t += .065) tic(R(t), .05 * (1 - (t - 10.26) / 2.5));
+    campana(ac, master, rev, R(12.1), [74, 81], .08);
     // 4) planilla: cada celda del tareo suena, la boleta entra y cae el sello
-    for (let r = 0; r < (G.port ? 5 : 7); r++) for (let c = 0; c < 6; c++) { const t = t0 + 13.5 + celdaT(r, c); tic(t, .028); if (c === 0 || c === 5) nota(t, PENTA[(r + c) % PENTA.length] + 12, .03, .35); }
-    whoosh(ac, NB, master, rev, t0 + 13.5 + 1.9, .8, 300, 3500, .15);
-    golpe(ac, master, t0 + 13.5 + 2.5, 110, .2);
-    for (let i = 0; i < (G.port ? 2 : 6); i++) nota(t0 + 13.5 + 2.4 + i * .11, PENTA[4 + i % 5], .025, .3);
-    for (let t = 16.5; t < 17.1; t += .07) tic(t0 + t, .035);
-    golpe(ac, master, t0 + 13.5 + 3.72, 140, .55); campana(ac, master, rev, t0 + 13.5 + 3.75, [86, 90, 93], .08);
+    for (let r = 0; r < (G.port ? 5 : 7); r++) for (let c = 0; c < 6; c++) { const t = R(13.5 + celdaT(r, c)); tic(t, .028); if (c === 0 || c === 5) nota(t, PENTA[(r + c) % PENTA.length] + 12, .03, .35); }
+    whoosh(ac, NB, master, rev, R(13.5 + 1.9), .8, 300, 3500, .15);
+    golpe(ac, master, R(13.5 + 2.5), 110, .2);
+    for (let i = 0; i < (G.port ? 2 : 6); i++) nota(R(13.5 + 2.4 + i * .11), PENTA[4 + i % 5], .025, .3);
+    for (let t = 16.5; t < 17.1; t += .07) tic(R(t), .035);
+    golpe(ac, master, R(13.5 + 3.72), 140, .55); campana(ac, master, rev, R(13.5 + 3.75), [86, 90, 93], .08);
     // 5) módulos que entran
-    MODS.forEach(m => { whoosh(ac, NB, master, rev, t0 + nC(m.t) - .25, .8, 300, 3200, .16); golpe(ac, master, t0 + nC(m.t) + .3, 90, .18); });
-    if (!G.port) for (let i = 0; i < 5; i++) nota(t0 + nC(13.6 + i * .12), PENTA[5 + i], .03, .4);
+    MODS.forEach(m => { whoosh(ac, NB, master, rev, R(nC(m.t) - .25), .8, 300, 3200, .16); golpe(ac, master, R(nC(m.t) + .3), 90, .18); });
+    if (!G.port) for (let i = 0; i < 5; i++) nota(R(nC(13.6 + i * .12)), PENTA[5 + i], .03, .4);
     // 6) tablero: cada barra sube una nota; indicadores que cuentan
-    VENTAS.forEach((v, i) => nota(t0 + 21.5 + .5 + i * .1, PENTA[Math.min(i, PENTA.length - 1)], .045, .5));
-    for (let t = 21.9; t < 23.7; t += .07) tic(t0 + t, .03);
-    campana(ac, master, rev, t0 + 21.5 + 2.6, [81, 86], .07);
+    VENTAS.forEach((v, i) => nota(R(21.5 + .5 + i * .1), PENTA[Math.min(i, PENTA.length - 1)], .045, .5));
+    for (let t = 21.9; t < 23.7; t += .07) tic(R(t), .03);
+    campana(ac, master, rev, R(21.5 + 2.6), [81, 86], .07);
     // 7) cuadre
-    golpe(ac, master, t0 + nD(16.2), 110, .5); campana(ac, master, rev, t0 + nD(16.55), [74, 78, 81, 86], .1);
+    golpe(ac, master, R(nD(16.2)), 110, .5); campana(ac, master, rev, R(nD(16.55)), [74, 78, 81, 86], .1);
     // pulso rítmico (con pausa dramática antes del cuadre) y platillos desde la planilla
-    for (let b = 9; b < 27.4; b += .5) { if (b >= 25 && b < 25.9) continue; bombo(ac, master, t0 + b, b < 13.5 ? .3 : .42); }
-    for (let b = 13.75; b < 27.4; b += .5) { if (b >= 25 && b < 25.9) continue; platillo(ac, NB, master, t0 + b, .05); platillo(ac, NB, master, t0 + b + .25, .025); }
+    const pausa = x => x >= real(25) - .05 && x < real(25.9);   // el pulso sigue a tempo fijo en tiempo real
+    for (let x = real(9); x < real(27.4); x += .5) { if (pausa(x)) continue; bombo(ac, master, T0 + x, historia(x) < 13.5 ? .3 : .42); }
+    for (let x = real(13.75); x < real(27.4); x += .5) { if (pausa(x)) continue; platillo(ac, NB, master, T0 + x, .05); platillo(ac, NB, master, T0 + x + .25, .025); }
     // subidas antes de cada cambio de escena e impactos
-    [[7.4, 1.6, 9000, .14], [12.3, 1.2, 6000, .1], [16.9, 1.1, 6000, .1], [20.4, 1.1, 6000, .1], [23.8, 1.2, 7000, .12], [26.05, 1.55, 10000, .16]].forEach(([a, d, f, k]) => whoosh(ac, NB, master, rev, t0 + a, d, 110, f, k));
-    [9, 13.5, 18, 21.5, 25].forEach(x => golpe(ac, master, t0 + x, 95, .35));
+    [[7.4, 1.6, 9000, .14], [12.3, 1.2, 6000, .1], [16.9, 1.1, 6000, .1], [20.4, 1.1, 6000, .1], [23.8, 1.2, 7000, .12], [26.05, 1.55, 10000, .16]].forEach(([a, d, f, k]) => whoosh(ac, NB, master, rev, R(a), d, 110, f, k));
+    [9, 13.5, 18, 21.5, 25].forEach(x => golpe(ac, master, R(x), 95, .35));
     // 8) final: impacto, caída grave, platillo largo y arpegio
-    golpe(ac, master, t0 + 27.6, 70, .8);
-    { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(58, t0 + 27.6); o.frequency.exponentialRampToValueAtTime(26, t0 + 29.4);
-      g.gain.setValueAtTime(0, t0 + 27.6); g.gain.linearRampToValueAtTime(.45, t0 + 27.63); g.gain.exponentialRampToValueAtTime(.0001, t0 + 29.8); o.connect(g).connect(master); o.start(t0 + 27.6); o.stop(t0 + 30); }
+    golpe(ac, master, R(27.6), 70, .8);
+    { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(58, R(27.6)); o.frequency.exponentialRampToValueAtTime(26, R(29.4));
+      g.gain.setValueAtTime(0, R(27.6)); g.gain.linearRampToValueAtTime(.45, R(27.63)); g.gain.exponentialRampToValueAtTime(.0001, R(29.8)); o.connect(g).connect(master); o.start(R(27.6)); o.stop(R(30)); }
     { const sN = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); sN.buffer = NB; sN.loop = true; hp.type = 'highpass'; hp.frequency.value = 2800;
-      g.gain.setValueAtTime(0, t0 + 27.6); g.gain.linearRampToValueAtTime(.13, t0 + 27.62); g.gain.exponentialRampToValueAtTime(.0001, t0 + 29.8); sN.connect(hp).connect(g); g.connect(master); g.connect(rev); sN.start(t0 + 27.6); sN.stop(t0 + 30); }
-    [62, 66, 69, 74, 78, 81].forEach((m, i) => campana(ac, master, rev, t0 + 27.8 + i * .09, [m], .07));
-    [[30.6, [74, 81]], [32.6, [78, 86]]].forEach(([x, ns]) => campana(ac, master, rev, t0 + x, ns, .045));   // destellos suaves mientras el logo permanece
-    master.gain.setValueAtTime(.9, t0 + 33.6); master.gain.linearRampToValueAtTime(0, t0 + 35.2);
+      g.gain.setValueAtTime(0, R(27.6)); g.gain.linearRampToValueAtTime(.13, R(27.62)); g.gain.exponentialRampToValueAtTime(.0001, R(29.8)); sN.connect(hp).connect(g); g.connect(master); g.connect(rev); sN.start(R(27.6)); sN.stop(R(30)); }
+    [62, 66, 69, 74, 78, 81].forEach((m, i) => campana(ac, master, rev, R(27.8 + i * .09), [m], .07));
+    [[30.6, [74, 81]], [32.6, [78, 86]]].forEach(([x, ns]) => campana(ac, master, rev, R(x), ns, .045));   // destellos suaves mientras el logo permanece
+    master.gain.setValueAtTime(.9, R(33.6)); master.gain.linearRampToValueAtTime(0, R(35.2));
     return {apagar(rapido) { const n = ac.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); },
       silencio(on) { const n = ac.currentTime; comp.disconnect(); if (!on) comp.connect(ac.destination); }};
   }
@@ -789,8 +810,8 @@
     medir(); addEventListener('resize', medir);
     function bucle(ahora) {
       const t = inicio ? (ahora - inicio) / 1000 : 0;
-      g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); cuadro(g, G, VW, VH, Math.min(t, DUR), getNombre);
-      const i = TEXTOS.findIndex(([a, b]) => t >= a && t < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
+      g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); cuadro(g, G, VW, VH, historia(Math.min(t, DUR)), getNombre, Math.min(t, DUR));
+      const th = historia(t), i = TEXTOS.findIndex(([a, b]) => th >= a && th < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
       if (t >= DUR - .5) return cerrar(false);
       raf = requestAnimationFrame(bucle);
     }
@@ -825,7 +846,7 @@
       const ciclo = now => { g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); reposo(g, G, VW, VH, quieto ? 0 : (now - ti) / 1000); if (!quieto) idle = requestAnimationFrame(ciclo); };
       idle = requestAnimationFrame(ciclo);
       const tap = document.createElement('div'); tap.className = 'i-tap';
-      tap.innerHTML = `<button type="button" data-i="tocar" aria-label="Comenzar la presentación de Kipu con sonido"><span class="k" aria-hidden="true"><span class="r"></span><span class="r"></span><span class="r"></span><span class="o"></span><span class="o o2"></span><span class="o o3"></span><span class="n"><svg class="aba" viewBox="0 0 120 120"><defs><linearGradient id="oroA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset=".5" stop-color="#E0B25C"/><stop offset="1" stop-color="#A8741F"/></linearGradient><linearGradient id="azulA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6FF"/><stop offset=".5" stop-color="#7C9CFF"/><stop offset="1" stop-color="#3E63DD"/></linearGradient></defs><rect x="13" y="26" width="94" height="68" rx="7" fill="rgba(6,12,25,.35)" stroke="url(#oroA)" stroke-width="5"/><line x1="16" y1="40" x2="104" y2="40" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="54" x2="104" y2="54" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="68" x2="104" y2="68" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="82" x2="104" y2="82" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><path d="M22 94v8M98 94v8" stroke="url(#oroA)" stroke-width="5" stroke-linecap="round"/><g class="m" style="animation-delay:0.00s"><ellipse cx="52.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.09s"><ellipse cx="63.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.18s"><ellipse cx="74.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.28s"><ellipse cx="52.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.37s"><ellipse cx="63.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.56s"><ellipse cx="52.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.65s"><ellipse cx="63.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.74s"><ellipse cx="74.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.83s"><ellipse cx="85.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.84s"><ellipse cx="52.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="63.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g></svg><svg class="hoja" viewBox="0 0 120 120"><defs><clipPath id="hojaC"><rect x="16" y="18" width="88" height="84" rx="7"/></clipPath></defs><g clip-path="url(#hojaC)"><rect x="16" y="18" width="88" height="84" fill="#F4F6FB"/><rect x="16" y="18" width="88" height="14" fill="#1F3F99"/><circle cx="23.5" cy="25" r="2.2" fill="#F4D58D"/><rect x="29" y="23.5" width="30" height="3" rx="1.5" fill="#C9D6FF"/><rect x="85" y="23.5" width="14" height="3" rx="1.5" fill="#7C9CFF"/><rect x="16" y="32" width="10" height="70" fill="#E6EBF4"/><line x1="16" y1="44" x2="104" y2="44" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="56" x2="104" y2="56" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="68" x2="104" y2="68" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="80" x2="104" y2="80" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="92" x2="104" y2="92" stroke="#D3DAE7" stroke-width=".8"/><line x1="26" y1="32" x2="26" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="62" y1="32" x2="62" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="83" y1="32" x2="83" y2="102" stroke="#D3DAE7" stroke-width=".8"/><rect x="19.5" y="36.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="48.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="60.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="72.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="84.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect class="c" style="animation-delay:0.80s" x="29" y="36.5" width="24" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.85s" x="68" y="36.5" width="14" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:0.89s" x="89" y="36.5" width="12" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:0.94s" x="29" y="48.5" width="18" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.98s" x="72" y="48.5" width="10" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.02s" x="85" y="48.5" width="16" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.07s" x="29" y="60.5" width="28" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.11s" x="66" y="60.5" width="16" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.16s" x="88" y="60.5" width="13" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.21s" x="29" y="72.5" width="21" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.25s" x="70" y="72.5" width="12" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.29s" x="92" y="72.5" width="9" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.34s" x="29" y="84.5" width="26" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.39s" x="67" y="84.5" width="15" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.43s" x="87" y="84.5" width="14" height="3" rx="1.5" fill="#1F3F99"/><g class="c" style="animation-delay:1.50s"><rect x="16" y="92" width="88" height="10" fill="url(#oroA)"/><text x="21" y="100" font-size="8.5" font-weight="700" fill="#0B1834" font-family="IBM Plex Sans,system-ui,sans-serif">&#931;</text><rect x="66" y="95.5" width="16" height="3" rx="1.5" fill="#0B1834"/><rect x="86" y="95.5" width="15" height="3" rx="1.5" fill="#0B1834"/></g></g><rect x="16" y="18" width="88" height="84" rx="7" fill="none" stroke="url(#oroA)" stroke-width="3"/></svg></span></span><span class="tt">Toca para comenzar</span><small><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Presentación con sonido · 35 s</small></button>`;
+      tap.innerHTML = `<button type="button" data-i="tocar" aria-label="Comenzar la presentación de Kipu con sonido"><span class="k" aria-hidden="true"><span class="r"></span><span class="r"></span><span class="r"></span><span class="o"></span><span class="o o2"></span><span class="o o3"></span><span class="n"><svg class="aba" viewBox="0 0 120 120"><defs><linearGradient id="oroA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset=".5" stop-color="#E0B25C"/><stop offset="1" stop-color="#A8741F"/></linearGradient><linearGradient id="azulA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6FF"/><stop offset=".5" stop-color="#7C9CFF"/><stop offset="1" stop-color="#3E63DD"/></linearGradient></defs><rect x="13" y="26" width="94" height="68" rx="7" fill="rgba(6,12,25,.35)" stroke="url(#oroA)" stroke-width="5"/><line x1="16" y1="40" x2="104" y2="40" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="54" x2="104" y2="54" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="68" x2="104" y2="68" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="82" x2="104" y2="82" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><path d="M22 94v8M98 94v8" stroke="url(#oroA)" stroke-width="5" stroke-linecap="round"/><g class="m" style="animation-delay:0.00s"><ellipse cx="52.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.09s"><ellipse cx="63.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.18s"><ellipse cx="74.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.28s"><ellipse cx="52.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.37s"><ellipse cx="63.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.56s"><ellipse cx="52.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.65s"><ellipse cx="63.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.74s"><ellipse cx="74.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.83s"><ellipse cx="85.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.84s"><ellipse cx="52.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="63.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g></svg><svg class="hoja" viewBox="0 0 120 120"><defs><clipPath id="hojaC"><rect x="16" y="18" width="88" height="84" rx="7"/></clipPath></defs><g clip-path="url(#hojaC)"><rect x="16" y="18" width="88" height="84" fill="#F4F6FB"/><rect x="16" y="18" width="88" height="14" fill="#1F3F99"/><circle cx="23.5" cy="25" r="2.2" fill="#F4D58D"/><rect x="29" y="23.5" width="30" height="3" rx="1.5" fill="#C9D6FF"/><rect x="85" y="23.5" width="14" height="3" rx="1.5" fill="#7C9CFF"/><rect x="16" y="32" width="10" height="70" fill="#E6EBF4"/><line x1="16" y1="44" x2="104" y2="44" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="56" x2="104" y2="56" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="68" x2="104" y2="68" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="80" x2="104" y2="80" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="92" x2="104" y2="92" stroke="#D3DAE7" stroke-width=".8"/><line x1="26" y1="32" x2="26" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="62" y1="32" x2="62" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="83" y1="32" x2="83" y2="102" stroke="#D3DAE7" stroke-width=".8"/><rect x="19.5" y="36.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="48.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="60.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="72.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="84.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect class="c" style="animation-delay:0.80s" x="29" y="36.5" width="24" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.85s" x="68" y="36.5" width="14" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:0.89s" x="89" y="36.5" width="12" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:0.94s" x="29" y="48.5" width="18" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.98s" x="72" y="48.5" width="10" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.02s" x="85" y="48.5" width="16" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.07s" x="29" y="60.5" width="28" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.11s" x="66" y="60.5" width="16" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.16s" x="88" y="60.5" width="13" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.21s" x="29" y="72.5" width="21" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.25s" x="70" y="72.5" width="12" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.29s" x="92" y="72.5" width="9" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.34s" x="29" y="84.5" width="26" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.39s" x="67" y="84.5" width="15" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.43s" x="87" y="84.5" width="14" height="3" rx="1.5" fill="#1F3F99"/><g class="c" style="animation-delay:1.50s"><rect x="16" y="92" width="88" height="10" fill="url(#oroA)"/><text x="21" y="100" font-size="8.5" font-weight="700" fill="#0B1834" font-family="IBM Plex Sans,system-ui,sans-serif">&#931;</text><rect x="66" y="95.5" width="16" height="3" rx="1.5" fill="#0B1834"/><rect x="86" y="95.5" width="15" height="3" rx="1.5" fill="#0B1834"/></g></g><rect x="16" y="18" width="88" height="84" rx="7" fill="none" stroke="url(#oroA)" stroke-width="3"/></svg></span></span><span class="tt">Toca para comenzar</span><small><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Presentación con sonido · 50 s</small></button>`;
       el.appendChild(tap); tap.querySelector('button').focus({preventScroll:true});
     });
     return promesa;
