@@ -2467,7 +2467,7 @@ async function instalar() {
   else if (safariMac) { tit = 'Instalar Kipu en tu Mac';
     pasos = ['En la barra de menús de Safari, abre <b>Archivo</b>.', 'Elige <b>Agregar al Dock</b> y luego <b>Agregar</b>.']; }
   else { tit = 'Instalar Kipu en tu computadora';
-    pasos = edge ? ['Abre el menú de los <b>tres puntos</b> de Edge, arriba a la derecha.', 'Entra a <b>Aplicaciones</b> y elige <b>Instalar este sitio como una aplicación</b>.', 'Confirma con <b>Instalar</b>.']
+    pasos = edge ? ['Mira la barra de direcciones de Edge: a la derecha, junto a la estrella, aparece el ícono <b>Aplicación disponible</b>. Haz clic en él.', 'Si no lo ves, abre el menú de los <b>tres puntos</b> (arriba a la derecha), entra a <b>Aplicaciones</b> y elige <b>Instalar Kipu</b>.', 'Confirma con <b>Instalar</b>. Si en ese menú dice <b>Abrir en Kipu</b>, ya la tienes instalada: búscala en el menú Inicio de Windows.']
       : ['En la barra de direcciones, haz clic en el ícono <b>Instalar</b> (una pantalla con una flecha), a la derecha.', 'Si no lo ves, abre el menú de los <b>tres puntos</b> y elige <b>Transmitir, guardar y compartir</b> y luego <b>Instalar página como app</b>.', 'Confirma con <b>Instalar</b>.']; }
   openModal(`<header><h2 id="mTit">${tit}</h2></header><div class="body"><ol class="pasos">${pasos.map(x => `<li>${x}</li>`).join('')}</ol>
     <p class="hint">${nota}</p></div>
@@ -2496,7 +2496,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v17';
+const VERSION_APP = 'kipu-v18';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
