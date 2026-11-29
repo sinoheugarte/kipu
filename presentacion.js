@@ -33,6 +33,9 @@
   const back = x => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
   const lerp = (a, b, x) => a + (b - a) * x;
   const num = v => v.toLocaleString('es-PE', {minimumFractionDigits:2, maximumFractionDigits:2});
+  // Teléfonos y la app de Android: menos píxeles, sin sombras difusas y la música pregrabada antes de empezar
+  const LIGERO = (() => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) || /android|iphone|ipad|ipod/i.test(navigator.userAgent)
+    || matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4; } catch (e) { return false; } })();
   function azar(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
   // Asiento de ejemplo (cuadrado): ventas 40,000 + IGV 7,200 = cobros 22,550 + por cobrar 24,650
@@ -70,15 +73,23 @@
   }
 
   // ---------- dibujo ----------
+  const CAPAS = {};
+  function capa(clave, W, H, pintar) {   // lienzo auxiliar a media resolución (los degradados son suaves)
+    const c0 = CAPAS[clave]; if (c0 && c0.w === W && c0.h === H) return c0.c;
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(W / 2)); c.height = Math.max(1, Math.ceil(H / 2));
+    const x = c.getContext('2d'); x.scale(.5, .5); pintar(x, W, H); CAPAS[clave] = {w:W, h:H, c}; return c;
+  }
   function fondo(g, W, H, t) {
-    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
-    const a = g.createRadialGradient(W * .72, H * .1, 0, W * .72, H * .1, Math.max(W, H) * .75);
-    a.addColorStop(0, 'rgba(30,70,160,.55)'); a.addColorStop(1, 'rgba(6,12,25,0)'); g.fillStyle = a; g.fillRect(0, 0, W, H);
-    const b = g.createRadialGradient(W * .1, H * .95, 0, W * .1, H * .95, Math.max(W, H) * .6);
-    b.addColorStop(0, 'rgba(60,40,140,.4)'); b.addColorStop(1, 'rgba(6,12,25,0)'); g.fillStyle = b; g.fillRect(0, 0, W, H);
+    g.drawImage(capa('fondo', W, H, (x, W, H) => {
+      x.fillStyle = C.bg; x.fillRect(0, 0, W, H);
+      const a = x.createRadialGradient(W * .72, H * .1, 0, W * .72, H * .1, Math.max(W, H) * .75);
+      a.addColorStop(0, 'rgba(30,70,160,.55)'); a.addColorStop(1, 'rgba(6,12,25,0)'); x.fillStyle = a; x.fillRect(0, 0, W, H);
+      const b = x.createRadialGradient(W * .1, H * .95, 0, W * .1, H * .95, Math.max(W, H) * .6);
+      b.addColorStop(0, 'rgba(60,40,140,.4)'); b.addColorStop(1, 'rgba(6,12,25,0)'); x.fillStyle = b; x.fillRect(0, 0, W, H);
+    }), 0, 0, W, H);
     // polvo dorado
-    const r = azar(3);
-    for (let i = 0; i < 70; i++) {
+    const r = azar(3), n = LIGERO ? 40 : 70;
+    for (let i = 0; i < n; i++) {
       const x = r() * W, y = (r() * H - t * (6 + r() * 14)) % H, s = .6 + r() * 1.6, al = .15 + .35 * Math.abs(Math.sin(t * .8 + i));
       g.fillStyle = `rgba(224,178,92,${al * .5})`; g.beginPath(); g.arc(x, y < 0 ? y + H : y, s, 0, 7); g.fill();
     }
@@ -152,9 +163,12 @@
     g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = f; g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
   }
   function vineta(g, W, H) {
-    const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .78);
-    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.drawImage(capa('vineta', W, H, (x, W, H) => {
+      const gr = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .78);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    }), 0, 0, W, H);
   }
+
   // Quipu en reposo detrás del botón de inicio
   function reposo(g, G, W, H, t) {
     fondo(g, W, H, t + 30);
@@ -618,7 +632,7 @@
   let AC = null;
   function preparar() {   // se llama dentro del toque en "Ingresar": así el navegador permite el sonido
     try {
-      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const AX = window.AudioContext || window.webkitAudioContext; if (!AC) { try { AC = new AX(LIGERO ? {latencyHint:'playback'} : undefined); } catch (e) { AC = new AX(); } }
       if (AC.state !== 'running') AC.resume();
       const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(0);
     } catch (e) { AC = null; }
@@ -735,6 +749,18 @@
       o.connect(g); g.connect(out); g.connect(rev); o.start(t); o.stop(t + 2.5); }));
   }
 
+  // Pregraba la música completa en segundo plano (OfflineAudioContext): al reproducir solo suena un archivo,
+  // así el teléfono no tiene que sintetizar cientos de notas mientras dibuja la animación.
+  function pregrabar(G) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OAC) return null;
+    try { const sr = 32000, oac = new OAC(2, Math.ceil(sr * (DUR + 1.5)), sr); partitura(oac, G); const r = oac.startRendering(); return r && r.then ? r : null; } catch (e) { return null; }
+  }
+  function sonarPista(buf) {
+    const src = AC.createBufferSource(), gn = AC.createGain(); src.buffer = buf; src.connect(gn).connect(AC.destination); src.start(AC.currentTime + .03);
+    return {apagar(rapido) { const n = AC.currentTime; gn.gain.cancelScheduledValues(n); gn.gain.setValueAtTime(gn.gain.value, n); gn.gain.linearRampToValueAtTime(0, n + (rapido ? .25 : .6)); try { src.stop(n + .7); } catch (e) {} },
+      silencio(on) { gn.disconnect(); if (!on) gn.connect(AC.destination); }};
+  }
+
   // ---------- reproductor ----------
   let DPR = 1, activo = null;
   const CSS = `#intro{position:fixed;inset:0;z-index:9999;background:#060C19;opacity:1;transition:opacity .6s ease}
@@ -788,6 +814,8 @@
 @keyframes iBrilla{from{background-position:100% 0}to{background-position:-160% 0}}
 @keyframes iEq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
 @keyframes iGo{35%{transform:scale(1.2);filter:brightness(1.35)}100%{transform:scale(2.6);opacity:0;filter:brightness(2)}}
+#intro .i-esp{position:absolute;left:0;right:0;bottom:16%;margin:0;text-align:center;color:#C9D3E6;font:500 15px ${FONT};animation:iLate 1.4s ease-in-out infinite}
+@keyframes iLate{50%{opacity:.45}}
 #intro .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (prefers-reduced-motion:reduce){#intro .i-tap *,#intro .i-tap .k::before,#intro .i-tap .k::after{animation:none!important}
   #intro .i-tap.go .aba{opacity:0}#intro .i-tap.go .hoja,#intro .i-tap.go .hoja .c{opacity:1}#intro .i-tap.go{transition-delay:.3s}}`;
@@ -802,22 +830,32 @@
     el.innerHTML = `<canvas aria-hidden="true"></canvas><p class="sr" aria-live="polite"></p>
       <div class="i-ctl"><button type="button" class="i-btn" data-i="son" aria-label="Silenciar" aria-pressed="false">${ICO_ON}</button><button type="button" class="i-btn" data-i="saltar">Saltar</button></div>`;
     document.body.appendChild(el);
-    const cv = el.querySelector('canvas'), g = cv.getContext('2d'), sr = el.querySelector('.sr');
-    let W = 0, H = 0, VW = 0, VH = 0, ESC = 1, G = null, inicio = 0, raf = 0, idle = 0, audio = null, mudo = false, ultTxt = -1, terminado = false, resolver;
+    const cv = el.querySelector('canvas'), g = cv.getContext('2d', {alpha:false}), sr = el.querySelector('.sr');
+    if (LIGERO) try { Object.defineProperty(g, 'shadowBlur', {get: () => 0, set() {}}); } catch (e) {}
+    let W = 0, H = 0, VW = 0, VH = 0, ESC = 1, DMAX = LIGERO ? 1.5 : 2, ema = 16, nCuadros = 0, prev = 0, arrancado = false, pista = null, buf = null, G = null, inicio = 0, raf = 0, idle = 0, audio = null, mudo = false, ultTxt = -1, terminado = false, resolver;
     const promesa = new Promise(r => resolver = r);
-    const medir = () => { DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+    const medir = () => { DPR = Math.min(window.devicePixelRatio || 1, DMAX); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
       ESC = clamp(H > W * 1.1 ? Math.min(W / 390, H / 844) : Math.min(W / 1280, H / 760), .9, 3); VW = W / ESC; VH = H / ESC; G = armar(VW, VH); g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); };
     medir(); addEventListener('resize', medir);
+    if (LIGERO) { pista = pregrabar(G); if (pista) pista.then(b => { buf = b; }, () => { pista = null; }); }
     function bucle(ahora) {
       const t = inicio ? (ahora - inicio) / 1000 : 0;
+      // si el equipo no alcanza ~40 cuadros por segundo, se dibuja con menos píxeles
+      if (prev) { ema = ema * .9 + Math.min(ahora - prev, 100) * .1; if (++nCuadros > 40 && ema > 25 && DMAX > 1) { DMAX = Math.max(1, DMAX - .5); nCuadros = 0; ema = 16; medir(); } } prev = ahora;
       g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); cuadro(g, G, VW, VH, historia(Math.min(t, DUR)), getNombre, Math.min(t, DUR));
       const th = historia(t), i = TEXTOS.findIndex(([a, b]) => th >= a && th < b); if (i !== ultTxt) { ultTxt = i; if (i >= 0) sr.textContent = TEXTOS[i][2]; }
       if (t >= DUR - .5) return cerrar(false);
       raf = requestAnimationFrame(bucle);
     }
     function arrancar() {
-      cancelAnimationFrame(idle);
-      try { if (AC && AC.state === 'running') audio = partitura(AC, G); } catch (e) { audio = null; }
+      if (arrancado || terminado) return;
+      if (pista && !buf) {   // la música aún se está pregrabando: se espera (como máximo 15 s) con el quipu en reposo
+        reposar(); const esp = document.createElement('p'); esp.className = 'i-esp'; esp.textContent = 'Preparando la presentación…'; el.appendChild(esp);
+        const seguir = () => { clearTimeout(tope); esp.remove(); pista = null; arrancar(); }, tope = setTimeout(seguir, 15000);
+        pista.then(seguir, seguir); return;
+      }
+      arrancado = true; cancelAnimationFrame(idle);
+      try { if (AC && AC.state === 'running') audio = buf ? sonarPista(buf) : partitura(AC, G); } catch (e) { audio = null; }
       inicio = performance.now() + 80; raf = requestAnimationFrame(bucle);
       el.querySelector('[data-i="saltar"]').focus({preventScroll:true});
     }
@@ -837,14 +875,19 @@
         setTimeout(() => { tp.remove(); if (!terminado) arrancar(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 2150); }
     });
     activo = {promesa, cerrar};
+    let enReposo = false;
+    function reposar() {   // quipu en reposo detrás del botón de inicio o mientras se prepara la música
+      if (enReposo) return; enReposo = true;
+      const ti = performance.now(), quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const ciclo = now => { g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); reposo(g, G, VW, VH, quieto ? 0 : (now - ti) / 1000); if (!quieto && !arrancado) idle = requestAnimationFrame(ciclo); };
+      idle = requestAnimationFrame(ciclo);
+    }
     // Si el navegador no dejó iniciar el sonido con el toque de "Ingresar", se pide un toque más
     const listo = () => AC && AC.state === 'running';
     Promise.race([AC ? AC.resume().catch(() => {}) : Promise.resolve(), new Promise(r => setTimeout(r, 350))]).then(() => {
       if (terminado) return;
       if (listo()) return arrancar();
-      const ti = performance.now(), quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const ciclo = now => { g.setTransform(DPR * ESC, 0, 0, DPR * ESC, 0, 0); reposo(g, G, VW, VH, quieto ? 0 : (now - ti) / 1000); if (!quieto) idle = requestAnimationFrame(ciclo); };
-      idle = requestAnimationFrame(ciclo);
+      reposar();
       const tap = document.createElement('div'); tap.className = 'i-tap';
       tap.innerHTML = `<button type="button" data-i="tocar" aria-label="Comenzar la presentación de Kipu con sonido"><span class="k" aria-hidden="true"><span class="r"></span><span class="r"></span><span class="r"></span><span class="o"></span><span class="o o2"></span><span class="o o3"></span><span class="n"><svg class="aba" viewBox="0 0 120 120"><defs><linearGradient id="oroA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset=".5" stop-color="#E0B25C"/><stop offset="1" stop-color="#A8741F"/></linearGradient><linearGradient id="azulA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6FF"/><stop offset=".5" stop-color="#7C9CFF"/><stop offset="1" stop-color="#3E63DD"/></linearGradient></defs><rect x="13" y="26" width="94" height="68" rx="7" fill="rgba(6,12,25,.35)" stroke="url(#oroA)" stroke-width="5"/><line x1="16" y1="40" x2="104" y2="40" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="54" x2="104" y2="54" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="68" x2="104" y2="68" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><line x1="16" y1="82" x2="104" y2="82" stroke="#E0B25C" stroke-width="1.4" opacity=".7"/><path d="M22 94v8M98 94v8" stroke="url(#oroA)" stroke-width="5" stroke-linecap="round"/><g class="m" style="animation-delay:0.00s"><ellipse cx="52.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.09s"><ellipse cx="63.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.18s"><ellipse cx="74.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="40" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="38.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.28s"><ellipse cx="52.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.37s"><ellipse cx="63.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="54" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="52.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.56s"><ellipse cx="52.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="50.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.65s"><ellipse cx="63.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="61.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.74s"><ellipse cx="74.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="72.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.83s"><ellipse cx="85.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="83.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="68" rx="5.6" ry="5" fill="url(#oroA)"/><ellipse cx="94.4" cy="66.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g class="m" style="animation-delay:0.84s"><ellipse cx="52.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="50.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="63.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="61.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="74.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="72.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="85.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="83.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g><g><ellipse cx="96.0" cy="82" rx="5.6" ry="5" fill="url(#azulA)"/><ellipse cx="94.4" cy="80.2" rx="2" ry="1.2" fill="#fff" opacity=".55"/></g></svg><svg class="hoja" viewBox="0 0 120 120"><defs><clipPath id="hojaC"><rect x="16" y="18" width="88" height="84" rx="7"/></clipPath></defs><g clip-path="url(#hojaC)"><rect x="16" y="18" width="88" height="84" fill="#F4F6FB"/><rect x="16" y="18" width="88" height="14" fill="#1F3F99"/><circle cx="23.5" cy="25" r="2.2" fill="#F4D58D"/><rect x="29" y="23.5" width="30" height="3" rx="1.5" fill="#C9D6FF"/><rect x="85" y="23.5" width="14" height="3" rx="1.5" fill="#7C9CFF"/><rect x="16" y="32" width="10" height="70" fill="#E6EBF4"/><line x1="16" y1="44" x2="104" y2="44" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="56" x2="104" y2="56" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="68" x2="104" y2="68" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="80" x2="104" y2="80" stroke="#D3DAE7" stroke-width=".8"/><line x1="16" y1="92" x2="104" y2="92" stroke="#D3DAE7" stroke-width=".8"/><line x1="26" y1="32" x2="26" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="62" y1="32" x2="62" y2="102" stroke="#D3DAE7" stroke-width=".8"/><line x1="83" y1="32" x2="83" y2="102" stroke="#D3DAE7" stroke-width=".8"/><rect x="19.5" y="36.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="48.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="60.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="72.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect x="19.5" y="84.5" width="3" height="3" rx="1" fill="#A9B4C8"/><rect class="c" style="animation-delay:0.80s" x="29" y="36.5" width="24" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.85s" x="68" y="36.5" width="14" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:0.89s" x="89" y="36.5" width="12" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:0.94s" x="29" y="48.5" width="18" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:0.98s" x="72" y="48.5" width="10" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.02s" x="85" y="48.5" width="16" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.07s" x="29" y="60.5" width="28" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.11s" x="66" y="60.5" width="16" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.16s" x="88" y="60.5" width="13" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.21s" x="29" y="72.5" width="21" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.25s" x="70" y="72.5" width="12" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.29s" x="92" y="72.5" width="9" height="3" rx="1.5" fill="#1F3F99"/><rect class="c" style="animation-delay:1.34s" x="29" y="84.5" width="26" height="3" rx="1.5" fill="#8A97AE"/><rect class="c" style="animation-delay:1.39s" x="67" y="84.5" width="15" height="3" rx="1.5" fill="#3E63DD"/><rect class="c" style="animation-delay:1.43s" x="87" y="84.5" width="14" height="3" rx="1.5" fill="#1F3F99"/><g class="c" style="animation-delay:1.50s"><rect x="16" y="92" width="88" height="10" fill="url(#oroA)"/><text x="21" y="100" font-size="8.5" font-weight="700" fill="#0B1834" font-family="IBM Plex Sans,system-ui,sans-serif">&#931;</text><rect x="66" y="95.5" width="16" height="3" rx="1.5" fill="#0B1834"/><rect x="86" y="95.5" width="15" height="3" rx="1.5" fill="#0B1834"/></g></g><rect x="16" y="18" width="88" height="84" rx="7" fill="none" stroke="url(#oroA)" stroke-width="3"/></svg></span></span><span class="tt">Toca para comenzar</span><small><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Presentación con sonido · 50 s</small></button>`;
       el.appendChild(tap); tap.querySelector('button').focus({preventScroll:true});
