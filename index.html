@@ -343,7 +343,16 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 .acc-yo > div b{display:block;font-size:14px;color:#fff} .acc-yo > div small{color:#9FB0CC;font-size:12px}
 .acc-cuerpo h1{font-size:clamp(24px,3.4vw,34px);font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:8px 0 0;color:#fff;text-wrap:balance}
 .acc-cuerpo.ancho{padding-top:4px}
-.acc-busca{width:min(420px,100%);height:40px;margin-bottom:16px}
+.acc-buscar{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 16px}
+.acc-buscar .campo{position:relative;width:min(440px,100%)}
+.acc-buscar .campo > .ic{position:absolute;left:13px;top:50%;width:18px;height:18px;margin-top:-9px;color:#8E9AAF;pointer-events:none}
+.acc-busca{width:100%;height:42px;padding:0 40px 0 40px;font-size:14.5px;border-radius:12px;background:rgba(15,26,48,.7);border-color:rgba(148,170,214,.32)}
+.acc-busca::-webkit-search-cancel-button{display:none}
+.acc-limpia{all:unset;cursor:pointer;position:absolute;right:6px;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:8px;display:grid;place-items:center;color:#9FB0CC}
+.acc-limpia:hover{background:rgba(124,156,255,.14);color:#fff}.acc-limpia:focus-visible{outline:2px solid var(--gold)}
+.acc-limpia .ic{width:16px;height:16px}
+.acc-cuenta{font-size:13px;color:#9FB0CC;font-variant-numeric:tabular-nums}
+.emp-vacio{grid-column:1 / -1;padding:22px;border-radius:16px;color:#B9C3D4;font-size:14px;box-shadow:inset 0 0 0 1px rgba(148,170,214,.18)}
 .emp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
 .emp-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;padding:18px;border-radius:16px;
   background:rgba(15,26,48,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(148,170,214,.14);transition:transform .25s var(--ease),box-shadow .25s}
@@ -450,7 +459,7 @@ img{max-width:100%}
 <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
-<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
@@ -866,11 +875,25 @@ function pantallaEmpresas(q = '') {
       <button class="btn ghost" data-act="instalar" hidden><svg class="ic"><use href="#i-down"/></svg>Instalar app</button>${esAdmin() ? `<button class="btn" data-act="aAdmin"><svg class="ic"><use href="#i-users"/></svg>Administración</button>` : ''}<button class="btn ghost" data-act="aClave">Cambiar contraseña</button><button class="btn ghost" data-act="aSalir">Cerrar sesión</button></div></header>
     <div class="acc-cuerpo"><h1>¿Con qué empresa vas a trabajar?</h1>
       <p class="acc-intro">${SES.empresas.length ? (esAdmin() ? 'Como administrador ves todas las empresas.' : 'Estas son las empresas a las que tienes acceso.') : esAdmin() ? 'Crea la primera empresa para empezar.' : 'Aún no tienes acceso a ninguna empresa. Pídele al administrador que te asigne una.'}</p>
-      ${SES.empresas.length > 6 ? `<input id="aBusca" class="acc-busca" placeholder="Buscar por razón social o RUC" value="${esc(q)}" aria-label="Buscar empresa">` : ''}
-      <div class="emp-grid">${lista.map(e => `<button class="emp-card" data-act="aEntrar" data-id="${e.id}">
+      ${SES.empresas.length > 1 ? `<div class="acc-buscar" role="search"><div class="campo"><svg class="ic"><use href="#i-search"/></svg>
+        <input id="aBusca" class="acc-busca" type="search" placeholder="Buscar por razón social o RUC" value="${esc(q)}" aria-label="Buscar empresa por razón social o RUC" aria-controls="empGrid" autocomplete="off" spellcheck="false">
+        <button type="button" class="acc-limpia" data-act="aLimpia" aria-label="Borrar búsqueda" hidden><svg class="ic"><use href="#i-x"/></svg></button></div>
+        <span class="acc-cuenta" id="aCuenta" role="status" aria-live="polite"></span></div>` : ''}
+      <div class="emp-grid" id="empGrid">${lista.map(e => `<button class="emp-card" data-act="aEntrar" data-id="${e.id}" data-q="${esc(normTxt(e.razon + ' ' + (e.ruc || '')))}">
         <span class="emp-mono" aria-hidden="true">${esc(iniciales(e.razon))}</span><span class="emp-txt"><b>${esc(e.razon)}</b><small>${e.ruc ? 'RUC ' + esc(e.ruc) : 'Sin RUC'}</small></span>
         <span class="emp-mods">${chipsMod(e)}${!e.activo ? '<span class="pill bad">Inactiva</span>' : ''}${!esAdmin() && SES.permisos[e.id] === 'lectura' ? '<span class="pill warn">Solo lectura</span>' : ''}</span></button>`).join('')}
-        ${esAdmin() ? `<button class="emp-card nueva" data-act="aNuevaEmp"><span class="emp-mono" aria-hidden="true"><svg class="ic"><use href="#i-plus"/></svg></span><span class="emp-txt"><b>Nueva empresa</b><small>Cliente con sus propios módulos</small></span></button>` : ''}</div></div></div>`, 'empresas');
+        ${esAdmin() ? `<button class="emp-card nueva" data-act="aNuevaEmp"><span class="emp-mono" aria-hidden="true"><svg class="ic"><use href="#i-plus"/></svg></span><span class="emp-txt"><b>Nueva empresa</b><small>Cliente con sus propios módulos</small></span></button>` : ''}
+        <p class="emp-vacio" id="empVacio" hidden></p></div></div></div>`, 'empresas');
+  if (q) filtrarEmpresas(q);
+}
+// Filtra las tarjetas en su sitio (sin volver a dibujar la pantalla): por razón social o RUC, varias palabras a la vez
+function filtrarEmpresas(q) {
+  const pal = normTxt(q || '').split(/\s+/).filter(Boolean), cards = [...document.querySelectorAll('#empGrid .emp-card[data-q]')];
+  let n = 0; cards.forEach(c => { const ok = pal.every(p => c.dataset.q.includes(p)); c.hidden = !ok; if (ok) n++; });
+  const nueva = $('#empGrid .emp-card.nueva'); if (nueva) nueva.hidden = pal.length > 0;
+  const lim = $('[data-act="aLimpia"]'); if (lim) lim.hidden = !pal.length;
+  const cta = $('#aCuenta'); if (cta) cta.textContent = pal.length ? (n === 1 ? '1 empresa' : n + ' empresas') + ' de ' + cards.length : '';
+  const vac = $('#empVacio'); if (vac) { vac.hidden = !(pal.length && !n); vac.textContent = `Ninguna empresa coincide con “${(q || '').trim()}”. Revisa la razón social o el RUC.`; }
 }
 async function entrarEmpresa(emp) {
   try { localStorage.setItem('kipu-empresa', emp.id); sessionStorage.setItem('kipu-volver', '1'); } catch (e) {}
@@ -969,7 +992,11 @@ document.addEventListener('submit', async e => { const f = e.target; if (!['fIng
   if (f.id === 'fClave') { const p1 = $('#cPwd').value, msg = $('#cMsg2'); if (p1.length < 8) return msg.textContent = 'La contraseña debe tener al menos 8 caracteres.'; if (p1 !== $('#cPwd2').value) return msg.textContent = 'Las contraseñas no coinciden.';
     const {error} = await sb.auth.updateUser({password:p1}); if (error) return msg.textContent = 'No se pudo cambiar: ' + error.message; closeModal(); toast('Contraseña cambiada.'); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'aBusca') { const v = e.target.value, pos = e.target.selectionStart; pantallaEmpresas(v); const n = $('#aBusca'); n.focus(); n.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => { if (e.target.id === 'aBusca') filtrarEmpresas(e.target.value); });
+document.addEventListener('keydown', e => { if (e.target.id !== 'aBusca') return;
+  if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; filtrarEmpresas(''); }
+  if (e.key === 'Enter') { const vis = [...document.querySelectorAll('#empGrid .emp-card[data-q]:not([hidden])')]; if (vis.length === 1) vis[0].click(); } }, true);
+document.addEventListener('click', e => { if (e.target.closest('[data-act="aLimpia"]')) { const i = $('#aBusca'); i.value = ''; filtrarEmpresas(''); i.focus(); } });
 document.addEventListener('click', async e => { const t = e.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
   if (a === 'verClave') { const i = document.getElementById(t.dataset.for), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; t.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña'); t.classList.toggle('on', ver); }
   if (a === 'aEntrar') { const emp = SES.empresas.find(x => x.id === t.dataset.id); if (emp) entrarEmpresa(emp); }
@@ -2496,7 +2523,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v18';
+const VERSION_APP = 'kipu-v19';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
