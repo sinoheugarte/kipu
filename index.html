@@ -791,11 +791,10 @@ async function ingresar() {
   const msg = $('#aMsg'), usr = $('#aUsr').value.trim().toLowerCase(), pwd = $('#aPwd').value, btn = $('#fIngreso button[type=submit]');
   if (!usr || !pwd) return msg.textContent = 'Escribe tu usuario y tu contraseña.';
   btn.disabled = true; msg.textContent = '';
-  if (window.kipuIntro) kipuIntro.preparar();   // dentro del toque: permite que la presentación suene
   const {data, error} = await sb.auth.signInWithPassword({email:correoDe(usr), password:pwd});
   btn.disabled = false;
   if (error) return msg.textContent = /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.' : 'No se pudo ingresar: ' + error.message;
-  await conPresentacion(data.user);
+  await iniciarSesion(data.user);
 }
 async function crearPrimerAdmin() {
   const msg = $('#aMsg'), nom = $('#nNom').value.trim(), usr = $('#nUsr').value.trim().toLowerCase(), p1 = $('#nPwd').value, p2 = $('#nPwd2').value;
@@ -804,18 +803,17 @@ async function crearPrimerAdmin() {
   if (p1.length < 8) return msg.textContent = 'La contraseña debe tener al menos 8 caracteres.';
   if (p1 !== p2) return msg.textContent = 'Las contraseñas no coinciden.';
   const btn = $('#fAdmin button[type=submit]'); btn.disabled = true;
-  if (window.kipuIntro) kipuIntro.preparar();
   const {data, error} = await sb.auth.signUp({email:correoDe(usr), password:p1, options:{data:{usuario:usr, nombre:nom}}});
   if (error || !data.session) { btn.disabled = false; return msg.textContent = 'No se pudo crear la cuenta: ' + (error ? error.message : 'revisa que "Confirm email" esté desactivado en Supabase') + '.'; }
-  await conPresentacion(data.user);
+  await iniciarSesion(data.user);
 }
-// Presentación de 20 s cada vez que se ingresa con usuario y contraseña; la sesión se carga detrás
-async function conPresentacion(user) {
-  if (!window.kipuIntro) return iniciarSesion(user);
-  const intro = kipuIntro.reproducir(() => SES.perfil && SES.perfil.nombre);
-  await iniciarSesion(user);
-  if (!$('#acceso').hidden && $('#acceso').dataset.modo === 'ingreso') kipuIntro.saltar();   // el ingreso falló: no hacer esperar
-  await intro;
+// Presentación de 20 s antes de la pantalla de ingreso (cada vez que se abre Kipu sin sesión o se cierra sesión).
+// La pantalla de ingreso se prepara detrás y queda lista al terminar o al saltar.
+async function conPresentacion(pantalla) {
+  if (!window.kipuIntro) return pantalla();
+  const intro = kipuIntro.reproducir('');
+  pantalla(); await intro;
+  const f = $('#accesoPanel input'); if (f && !matchMedia('(pointer: coarse)').matches) f.focus({preventScroll:true});
 }
 async function iniciarSesion(user) {
   SES.user = user;
@@ -995,7 +993,7 @@ async function init() {
     if (session) return iniciarSesion(session.user);
     const {data:hay, error} = await sb.rpc('hay_admin');
     if (error) return pantallaIngreso(/hay_admin/.test(error.message) ? 'Falta ejecutar supabase/02-administracion.sql en Supabase.' : 'No se pudo conectar con la base de datos. Revisa tu conexión.');
-    hay ? pantallaIngreso() : pantallaPrimerAdmin();
+    await conPresentacion(hay ? () => pantallaIngreso() : () => pantallaPrimerAdmin());
   } catch (e) { pantallaIngreso('No se pudo conectar con la base de datos. Revisa tu conexión.'); }
 }
 

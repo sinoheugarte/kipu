@@ -222,7 +222,7 @@
       texto(g, 'Kipu', cx, cy + s * .95 + (1 - w) * 12, Math.max(34, s * .42), C.ink, 700);
       texto(g, 'Contabilidad y planillas', cx, cy + s * 1.38 + (1 - w) * 12, Math.max(14, s * .13), C.muted, 500);
       const n = nombre(); const b = seg(t, 19.0, 19.5);
-      if (n && b) { g.globalAlpha = b; texto(g, 'Bienvenido, ' + n.split(' ')[0], cx, cy + s * 1.8, Math.max(15, s * .14), C.gold2, 500); }
+      if (b) { g.globalAlpha = b; texto(g, n ? 'Bienvenido, ' + n.split(' ')[0] : 'Bienvenido', cx, cy + s * 1.8, Math.max(15, s * .14), C.gold2, 500); }
       g.globalAlpha = 1;
     }
 
@@ -348,7 +348,7 @@
   let DPR = 1, activo = null;
   const CSS = `#intro{position:fixed;inset:0;z-index:9999;background:#060C19;opacity:1;transition:opacity .6s ease}
 #intro.fuera{opacity:0}#intro canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#intro .i-ctl{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));display:flex;gap:8px;z-index:2}
+#intro .i-ctl{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));display:flex;gap:8px;z-index:4}
 #intro .i-btn{height:36px;min-width:36px;padding:0 14px;border-radius:999px;border:0;background:rgba(15,26,48,.6);color:#E8EDF6;font:500 14px ${FONT};
   box-shadow:0 0 0 1px rgba(148,170,214,.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 #intro .i-btn:hover{background:rgba(32,52,100,.75)}#intro .i-btn:active{transform:scale(.97)}
