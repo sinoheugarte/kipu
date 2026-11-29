@@ -2493,12 +2493,17 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v14';
+const VERSION_APP = 'kipu-v15';
 let avisoVersion = false;
+// Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
+const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
+if (CANAL_VER) CANAL_VER.onmessage = e => { if (e.data && e.data.version && e.data.version !== VERSION_APP) mostrarActualizacion(); };
+addEventListener('storage', e => { if (e.key === 'kipu-version-nueva' && e.newValue && e.newValue.split('|')[0] !== VERSION_APP) mostrarActualizacion(); });
+function avisarOtras(v) { try { if (CANAL_VER) CANAL_VER.postMessage({version:v}); localStorage.setItem('kipu-version-nueva', v + '|' + Date.now()); } catch (e) {} }
 async function revisarVersion() {
   if (avisoVersion || !/^https?:$/.test(location.protocol)) return;
   try { const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); if (!r.ok) return;
-    const v = (await r.json()).version; if (v && v !== VERSION_APP) mostrarActualizacion(); } catch (e) {}
+    const v = (await r.json()).version; if (v && v !== VERSION_APP) { avisarOtras(v); mostrarActualizacion(); } } catch (e) {}
 }
 function mostrarActualizacion() {
   if (avisoVersion) return;
@@ -2523,8 +2528,10 @@ document.addEventListener('click', e => {
   setTimeout(() => { avisoVersion = false; }, 30 * 60e3);   // "Más tarde": vuelve a avisar en 30 minutos
 });
 { const u = new URL(location.href); if (u.searchParams.has('act')) { u.searchParams.delete('act'); history.replaceState(history.state, '', u.toString()); } }
-revisarVersion(); setInterval(revisarVersion, 5 * 60e3);
+revisarVersion(); setInterval(revisarVersion, 2 * 60e3);
+// también al volver a la ventana, a la pestaña o a la app, y al recuperar la conexión
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
+addEventListener('focus', () => revisarVersion()); addEventListener('online', () => revisarVersion());
 const h0 = location.hash.slice(1); if (VIEWS[h0]) S.view = h0;
 document.documentElement.lang = 'es-PE';
 $('.skip').addEventListener('click', e => { e.preventDefault(); $('#view').focus(); });
