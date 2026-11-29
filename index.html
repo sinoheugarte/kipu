@@ -491,7 +491,7 @@ img{max-width:100%}
 <datalist id="ctas"></datalist>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-<script src="presentacion.js"></script>
+<script src="presentacion.js?v=8"></script>
 <script>
 // ---------- utilidades ----------
 const $ = s => document.querySelector(s);
@@ -2435,7 +2435,12 @@ async function instalar() {
     <footer><span style="margin-left:auto"><button class="btn primary" data-act="close">Entendido</button></span></footer>`);
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-act="instalar"]')) instalar(); });
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa()) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa()) {
+  // Cuando se publica una versión nueva, el service worker nuevo toma el control y la página se recarga una vez
+  const habia = !!navigator.serviceWorker.controller; let recargada = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargada) { recargada = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => r.update()).catch(() => {});
+}
 const h0 = location.hash.slice(1); if (VIEWS[h0]) S.view = h0;
 document.documentElement.lang = 'es-PE';
 $('.skip').addEventListener('click', e => { e.preventDefault(); $('#view').focus(); });
