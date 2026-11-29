@@ -370,6 +370,7 @@ body{background:radial-gradient(1100px 520px at 105% -10%,var(--glow2),transpare
 @keyframes sugEntra{from{opacity:0;transform:translate(-50%,24px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (max-width:520px){.sug-inst{flex-wrap:wrap}.sug-inst .acc{width:100%;justify-content:flex-end}}
 @media (prefers-reduced-motion:reduce){.sug-inst{animation:none}}
+.sug-inst.sug-act{z-index:9000;top:auto}
 .pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 
 /* ---- Pulido visual: encabezados con identidad, entradas escalonadas, brillo y profundidad ---- */
@@ -454,6 +455,7 @@ img{max-width:100%}
 <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
 <symbol id="i-salir" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
 </defs></svg>
 <a class="skip" href="#view">Saltar al contenido</a>
@@ -2470,7 +2472,7 @@ async function instalar() {
 }
 // Sugerencia dentro de la app: aparece unos segundos después de entrar, una vez por sesión, y "Ahora no" la calla 7 días
 function marcarInstalada() { try { localStorage.setItem('kipu-instalada', '1'); } catch (e) {} quitarSugerencia(); }
-function quitarSugerencia() { const n = document.querySelector('.sug-inst'); if (!n) return; n.classList.add('fuera'); setTimeout(() => n.remove(), 220); }
+function quitarSugerencia() { const n = document.querySelector('.sug-inst:not(.sug-act)'); if (!n) return; n.classList.add('fuera'); setTimeout(() => n.remove(), 220); }
 function sugerirInstalar() {
   if (!puedeInstalar() || document.querySelector('.sug-inst') || $('#app').hidden) return;
   try { if (sessionStorage.getItem('kipu-sug') || localStorage.getItem('kipu-instalada')) return; const no = +localStorage.getItem('kipu-sug-no') || 0; if (Date.now() - no < 7 * 864e5) return; sessionStorage.setItem('kipu-sug', '1'); } catch (e) {}
@@ -2483,11 +2485,46 @@ function sugerirInstalar() {
 document.addEventListener('click', e => { if (e.target.closest('[data-act="sugNo"]')) { try { localStorage.setItem('kipu-sug-no', String(Date.now())); } catch (x) {} quitarSugerencia(); } });
 document.addEventListener('click', e => { if (e.target.closest('[data-act="instalar"]')) instalar(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa()) {
-  // Cuando se publica una versión nueva, el service worker nuevo toma el control y la página se recarga una vez
-  const habia = !!navigator.serviceWorker.controller; let recargada = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargada) { recargada = true; location.reload(); } });
+  // Cuando se publica una versión nueva, el service worker nuevo toma el control y se avisa con el banner de actualizar
+  const habia = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia) mostrarActualizacion(); });
   navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => r.update()).catch(() => {});
 }
+// ---------- aviso de versión nueva ----------
+// version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
+// para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
+const VERSION_APP = 'kipu-v14';
+let avisoVersion = false;
+async function revisarVersion() {
+  if (avisoVersion || !/^https?:$/.test(location.protocol)) return;
+  try { const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); if (!r.ok) return;
+    const v = (await r.json()).version; if (v && v !== VERSION_APP) mostrarActualizacion(); } catch (e) {}
+}
+function mostrarActualizacion() {
+  if (avisoVersion) return;
+  if (window.kipuIntro && kipuIntro.activa()) { setTimeout(mostrarActualizacion, 3000); return; }   // no tapa la presentación
+  avisoVersion = true; quitarSugerencia();
+  const n = document.createElement('div'); n.className = 'sug-inst sug-act'; n.setAttribute('role', 'status');
+  n.innerHTML = `<span class="acc-app-ic" aria-hidden="true"><svg class="ic"><use href="#i-refresh"/></svg></span>
+    <div><b>Hay una versión nueva de Kipu</b><small>Actualiza para usar las mejoras. Si estás editando algo, guárdalo antes.</small></div>
+    <span class="acc"><button type="button" class="btn ghost sm" data-act="actNo">Más tarde</button><button type="button" class="btn primary sm" data-act="actualizar">Actualizar</button></span>`;
+  document.body.appendChild(n);
+}
+async function actualizarApp(b) {
+  b.disabled = true; b.textContent = 'Actualizando…';
+  try { const r = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch (e) {}
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.set('act', Date.now()); location.replace(u.toString());   // dirección nueva: no usa copias guardadas
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="actualizar"], [data-act="actNo"]'); if (!b) return;
+  if (b.dataset.act === 'actualizar') return actualizarApp(b);
+  const n = b.closest('.sug-act'); n.classList.add('fuera'); setTimeout(() => n.remove(), 220);
+  setTimeout(() => { avisoVersion = false; }, 30 * 60e3);   // "Más tarde": vuelve a avisar en 30 minutos
+});
+{ const u = new URL(location.href); if (u.searchParams.has('act')) { u.searchParams.delete('act'); history.replaceState(history.state, '', u.toString()); } }
+revisarVersion(); setInterval(revisarVersion, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
 const h0 = location.hash.slice(1); if (VIEWS[h0]) S.view = h0;
 document.documentElement.lang = 'es-PE';
 $('.skip').addEventListener('click', e => { e.preventDefault(); $('#view').focus(); });
