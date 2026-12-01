@@ -735,15 +735,15 @@ const iniciales = s => String(s || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ
 let DB = true;
 
 // Datos de la empresa activa
-function vaciarDatos() { Object.assign(S, {plan:null, asientos:{}, compras:{}, ventas:{}, obreros:{}, semanas:{}, cfgPla:null, semSel:'', ready:false}); }
+function vaciarDatos() { Object.assign(S, {plan:null, asientos:{}, compras:{}, ventas:{}, obreros:{}, semanas:{}, cfgPla:null, marca:null, semSel:'', ready:false}); }
 function aplicarFila(r) {
   if (!SES.empresa || r.empresa_id && r.empresa_id !== SES.empresa.id) return;
-  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = (r.data && r.data.cuentas) || null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = r.data; return; }
+  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = (r.data && r.data.cuentas) || null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = r.data; else if (r.id === 'boleta') S.marca = r.data; return; }
   if (S[r.coleccion] && typeof S[r.coleccion] === 'object') S[r.coleccion] = {...S[r.coleccion], [r.id]:r.data};
 }
 function quitarFila(r) {
   if (!SES.empresa || !r || r.empresa_id !== SES.empresa.id) return;
-  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = null; return; }
+  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = null; else if (r.id === 'boleta') S.marca = null; return; }
   if (S[r.coleccion]) { const n = {...S[r.coleccion]}; delete n[r.id]; S[r.coleccion] = n; }
 }
 async function cargarEmpresa(emp) {
@@ -777,7 +777,7 @@ async function putConfig(key, data) {
     S.empresa = data; SES.empresa = {...SES.empresa, razon:data.razon, ruc:data.ruc, direccion:data.dir}; render(); return;
   }
   if (!puedeEditar()) throw {code:'lectura'};
-  if (key === 'plan') { S.plan = data.cuentas; buildPlan(); } else if (key === 'planilla') S.cfgPla = data; schedule();
+  if (key === 'plan') { S.plan = data.cuentas; buildPlan(); } else if (key === 'planilla') S.cfgPla = data; else if (key === 'boleta') S.marca = data; schedule();
   const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:'config', id:key, data}); if (error) throw error;
 }
 function failMsg(e) {
@@ -1201,6 +1201,13 @@ empresa() {
     <label class="f wide"><span>Razón social</span><input id="eRazon" value="${esc(e.razon)}" ${adm ? '' : 'disabled'}></label>
     <label class="f wide"><span>Dirección (aparece en las boletas)</span><input id="eDir" value="${esc(e.dir)}" placeholder="Jr. … N° …, distrito, provincia" ${adm ? '' : 'disabled'}></label></div>
     ${adm ? '<div><button class="btn primary" type="submit">Guardar datos</button></div>' : ''}</form>`;
+  const mc = S.marca || {}, ed = puedeEditar(), img = (k, t) => `<div class="bm-img"><span>${t}</span><div class="bm-prev">${mc[k] && mc[k].src ? `<img src="${mc[k].src}" alt="${t}">` : '<em>Sin imagen</em>'}</div>
+      ${ed ? `<span class="bm-acc"><button type="button" class="btn" data-act="bmSubir" data-k="${k}">${mc[k] ? 'Cambiar' : 'Subir imagen'}</button>${mc[k] ? `<button type="button" class="btn ghost" data-act="bmQuitar" data-k="${k}" data-label="Quitar">Quitar</button>` : ''}</span>` : ''}</div>`;
+  h += `<div class="card" style="padding:16px;margin-top:14px;max-width:640px"><b>Boletas de pago</b>
+    <p class="muted" style="margin:6px 0 12px">Encabezado y firma de las boletas (PDF y Excel). Las imágenes se guardan solo en la base de esta empresa.</p>
+    <label class="f wide"><span>Departamento - provincia - distrito</span><input id="bmDist" value="${esc(mc.dist || '')}" placeholder="LIMA-LIMA-JESÚS MARÍA" ${ed ? '' : 'disabled'}></label>
+    <div class="bm-imgs">${img('logo', 'Logo de la empresa')}${img('firma', 'Firma del empleador')}</div>
+    <p class="hint" style="margin-top:8px">Usa PNG con fondo transparente para la firma. Se reducen solas a un tamaño liviano.</p></div>`;
   h += `<div class="card" style="padding:16px;margin-top:14px;max-width:640px"><b>Módulos habilitados</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${Object.entries(MODULOS).map(([k, n]) => `<span class="pill ${modOn(k) ? 'ok' : ''}">${esc(n)}${modOn(k) ? '' : ' · deshabilitado'}</span>`).join('')}</div>
     ${adm ? '<p class="hint" style="margin-top:10px">Los módulos se habilitan en Administración → Empresas.</p>' : ''}</div>`;
   h += `<div class="card" style="padding:16px;margin-top:14px;max-width:640px"><b>Dónde se guardan los datos</b><p class="muted" style="margin:6px 0 0">En la base de datos de Kipu en Supabase. Solo las personas con acceso a esta empresa los ven; los cambios llegan en vivo a todos.</p>
@@ -1692,48 +1699,162 @@ const pagados = rows => rows.filter(r => r.R.bruto > 0);
 const semanasMes = () => Object.entries(S.semanas).filter(([, w]) => (w.fin || '').slice(0, 7) === per()).sort((a, b) => a[1].inicio.localeCompare(b[1].inicio));
 
 // Boleta de pago (D.S. N° 001-98-TR)
-const BOL_CSS = `.bol{background:#fff;color:#1b1f23;border:1px solid #9aa4ab;border-radius:4px;padding:14px 16px;font:12px/1.4 "IBM Plex Sans",Arial,sans-serif;max-width:820px;margin:0 auto}
-.bol .bh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid #1b1f23;padding-bottom:6px}
-.bol .bh h4{margin:0;font-size:14px} .bol .bh p{margin:0;color:#4b555c} .bol .bh .tt{text-align:right} .bol .bh .tt b{font-size:13px;letter-spacing:.04em}
-.bol .bw{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 14px;margin:8px 0;padding-bottom:8px;border-bottom:1px solid #c9d0d4}
-.bol .bw span{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:#5b6872;font-weight:600}
-.bol .bc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start}
-.bol table{border-collapse:collapse;width:100%;font-size:11.5px}
-.bol th,.bol td{padding:3px 6px;border-bottom:1px dotted #c9d0d4;color:#1b1f23;background:#fff;text-align:left;position:static}
-.bol th{background:#eef1f3;color:#333;font-size:10px;text-transform:uppercase;letter-spacing:.05em}
-.bol td.n,.bol th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} .bol tr.t td{font-weight:700;border-top:1px solid #1b1f23}
-.bol tbody tr:hover td{background:#fff}
-.bol .neto{display:flex;justify-content:space-between;margin-top:10px;padding:8px 10px;background:#eef1f3;font-size:14px;font-weight:700}
-.bol .firmas{display:flex;gap:40px;margin-top:36px} .bol .firmas div{flex:1;border-top:1px solid #1b1f23;text-align:center;padding-top:4px;font-size:11px}
-.bol .nota{margin-top:8px;font-size:10px;color:#5b6872}`;
-(() => { const st = document.createElement('style'); st.textContent = BOL_CSS + '.bols{display:flex;flex-direction:column;gap:14px}'; document.head.appendChild(st); })();
-function boletaHTML(w, r, n) {
-  const o = r.o, R = r.R, e = S.empresa || {}, cfg = cfgP();
-  const ing = [['Jornal semanal (' + R.dias + ' d × ' + nf2(R.jbDia) + ')', R.jb], ['Dominical', R.dso], ['Bonif. unificada de construcción', R.buc], ['Bonif. alta especialización', R.bae], ['Movilidad', R.mov],
-    ['Horas extras (' + (R.h60 || 0) + ' h 60% · ' + (R.h100 || 0) + ' h 100%)', R.he], ['Trabajo en domingo (' + (R.domH || 0) + ' h)', R.dom], ['Asignación familiar', R.asigFam],
-    ...(R.benef ? [['Asignación escolar (' + (R.hijos || 0) + ' hijo' + (R.hijos === 1 ? '' : 's') + ')', R.asig], ['Gratificación ' + R.gratTipo, R.grat], ['Bonif. extraordinaria Ley 30334', R.bext], ['Indemnización CTS 15%', R.indem], ['Vacaciones 10%', R.vac]] : []),
-    ['Otros ingresos', R.oi]].filter(x => +x[1]);
-  const des = [['ONP 13%', R.onp], ['AFP aporte obligatorio', R.afpAp], ['AFP prima de seguro', R.afpPr], ['AFP comisión sobre el flujo', R.afpCo], ['CONAFOVICER 2%', R.conaf], ['Renta de 5ta categoría', R.r5],
-    ['Tardanzas (' + (R.tardMin || 0) + ' min)', R.tard], ['Cuota sindical', R.sind], ['Retención judicial ' + (+o.jud || 0) + '%', R.jud], ['EsSalud+Vida', R.esv], ['Adelantos', R.ade], ['Otros descuentos', R.od]].filter(x => +x[1]);
-  const apo = [['EsSalud 9%', R.essalud], ['SCTR salud y pensión', R.sctr]].filter(x => +x[1]);
-  const tb = (t, l, tot) => `<table><thead><tr><th>${t}</th><th class="n">S/</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${nf2(x[1])}</td></tr>`).join('') || '<tr><td>—</td><td></td></tr>'}<tr class="t"><td>Total</td><td class="n">${nf2(tot)}</td></tr></tbody></table>`;
-  return `<article class="bol"><div class="bh"><div><h4>${esc(e.razon || 'Empresa sin configurar')}</h4><p>${e.dir ? esc(e.dir) + '<br>' : ''}RUC ${esc(e.ruc || '—')}${w.obra ? ' · Obra: ' + esc(w.obra) : ''}</p></div>
-    <div class="tt"><b>BOLETA DE REMUNERACIONES</b><p>Semana N° ${semNum(w.inicio)} · del ${semTxt(w)}</p></div></div>
-    <div class="bw">${n ? `<div><span>Código</span>${n}</div>` : ''}<div><span>Trabajador</span>${esc(o.nombres)}</div><div><span>DNI</span>${esc(o.dni)}</div><div><span>Ocupación</span>${CATS[o.cat] || o.cat}${o.area ? ' · ' + esc(o.area) : ''}${o.esp ? ' · ' + esc(ESPEC[o.esp]) : ''}</div>
-    <div><span>Fecha de nacimiento</span>${fdate(o.nac) || '—'}</div><div><span>Fecha de ingreso</span>${fdate(o.ingreso) || '—'}</div><div><span>Fecha de cese</span>${fdate(o.cese) || '—'}</div>
-    <div><span>Régimen pensionario</span>${REGS[o.reg] || 'ONP (SNP)'}${o.reg && o.reg !== 'ONP' ? ' · comisión ' + (R.com === 'FLUJO' ? 'flujo' : 'mixta') : ''}${o.cuspp ? '<br>CUSPP ' + esc(o.cuspp) : ''}</div>
-    <div><span>Jornal diario</span>S/ ${nf2(R.jbDia)}</div><div><span>Días trabajados</span>${R.dt ?? R.dias}</div><div><span>Días desc. médico · feriados · licencia</span>${R.med || 0} · ${R.fer || 0} · ${R.lic || 0}</div>
-    <div><span>Horas trabajadas</span>${R.horas ?? '—'}</div><div><span>Tardanza</span>${R.tardMin || 0} min${R.lleg && R.lleg.length ? '<br>' + esc(R.lleg.join(' · ')) : ''}</div><div><span>Remuneración afecta</span>S/ ${nf2(R.afecto)}</div></div>
-    <div class="bc">${tb('Remuneraciones', ing, R.bruto)}${tb('Descuentos y retenciones', des, R.desc)}${tb('Aportaciones del empleador', apo, r2(R.essalud + R.sctr))}</div>
-    <div class="neto"><span>NETO A RECIBIR</span><span>S/ ${nf2(R.neto)}</span></div>
-    ${o.banco || o.cuenta ? `<p class="nota">Abono en ${esc(o.banco || 'cuenta')} N° ${esc(o.cuenta || '—')}</p>` : ''}
-    <div class="firmas"><div>Empleador</div><div>Trabajador · DNI ${esc(o.dni)}</div></div>
-    <p class="nota">Régimen de construcción civil · ${esc(cfg.norma)}. Ley N° 30334: gratificación no afecta a ONP, AFP ni EsSalud.</p></article>`;
+// ---------- Boleta de remuneraciones (modelo construcción civil, R.M. N° 214-2007-TR) ----------
+// Una sola definición (una cuadrícula de 8 columnas como el modelo en Excel) se dibuja en pantalla, en PDF y en Excel.
+const BOL_CSS = `.bm-imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}
+.bm-img > span{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
+.bm-prev{height:110px;border:1px dashed var(--line-2);border-radius:10px;display:grid;place-items:center;background:#fff;overflow:hidden}
+.bm-prev img{max-width:90%;max-height:96px;object-fit:contain} .bm-prev em{color:#7a8590;font-size:12.5px;font-style:normal}
+.bm-acc{display:flex;gap:8px;margin-top:8px}
+.bols{display:flex;flex-direction:column;gap:16px}
+.bo-wrap{overflow-x:auto;background:#fff;border-radius:6px;padding:10px;box-shadow:inset 0 0 0 1px #d5dbe0}
+table.bo{border-collapse:collapse;table-layout:fixed;width:760px;min-width:760px;font:11px/1.25 Calibri,"IBM Plex Sans",Arial,sans-serif;color:#111;background:#fff}
+table.bo td{padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:#fff;color:#111;position:static}
+table.bo td.b{font-weight:700} table.bo td.u{text-decoration:underline} table.bo td.c{text-align:center} table.bo td.r{text-align:right;font-variant-numeric:tabular-nums}
+table.bo td.bl{border-left:1px solid #111} table.bo td.br{border-right:1px solid #111} table.bo td.bt{border-top:1px solid #111} table.bo td.bb{border-bottom:1px solid #111}
+table.bo img{display:block}
+table.bo tbody tr:hover td{background:#fff}`;
+(() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
+const BO_ANCHO = [14.89, 10.44, 13, 9.44, 17.33, 11.89, 21.44, 13];   // anchos de columna del modelo (caracteres de Excel)
+const nSem = w => +w.num || nSem(w);
+const fGuion = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '';
+const semLargo = w => `SEMANA N° ${nSem(w)} del (${fGuion(w.inicio)} AL ${fGuion(w.fin)})`;
+const bMon = x => +r2(x) ? nf2(x) : '-';
+function bolDatos(w, r, n) {
+  const o = r.o, R = r.R, e = S.empresa || {}, mc = S.marca || {}, afp = r2((+R.afpAp || 0) + (+R.afpPr || 0) + (+R.afpCo || 0));
+  const ing = [['Jornal Semanal', R.jb], ['Dominical', R.dso], ['Movilidad', R.mov], ['Bon. Unif. Construccion', R.buc], ['Asignacion Escolar', R.asig], ['Essalud Ley 29351', R.bext],
+    ['Aguinaldo', R.grat], ['Indemnizacion de CTS 15%', R.indem], ['Vacaciones 10%', R.vac],
+    ...[['Bon. Alta Especializacion', R.bae], ['Asignacion Familiar', R.asigFam], ['Trabajo en Domingo', R.dom], ['Otros Ingresos', R.oi]].filter(x => +x[1]), ['Total Horas Extras', R.he]];
+  const des = [['O.N.P.  13%', R.onp], ['AFP' + (o.reg && o.reg !== 'ONP' ? ' ' + (REGS[o.reg] || '').replace(/^AFP\s*/, '') : ''), afp], ['CONAFOVICER  2%', R.conaf], ['ESSALUD VIDA', R.esv], ['Desc. Sindical', R.sind],
+    ['Desc. Judicial' + (+o.jud ? ' ' + o.jud + '%' : ''), R.jud], ...[['Renta de 5ta Categoria', R.r5], ['Tardanzas', R.tard], ['Adelantos', R.ade], ['Otros Descuentos', R.od]].filter(x => +x[1])];
+  const apo = [['EsSalud  9%', R.essalud], ...(+R.sctr ? [['SCTR', R.sctr]] : [])];
+  return {sem:semLargo(w), razon:e.razon || '', dir:e.dir || '', dist:mc.dist || '', ruc:e.ruc || '', logo:mc.logo, firma:mc.firma,
+    izq:[['Codigo :', n], ['Trabajador :', o.nombres || ''], ['Ocupacion :', (CATS[o.cat] || o.cat || '').toUpperCase()], ['D.N.I. :', o.dni || ''], ['Fecha de Nacim :', fdate(o.nac)]],
+    der:[['Fecha de Ingreso :', fdate(o.ingreso)], ['Fecha de Cese :', fdate(o.cese) || '-'], ['Jornal Diario :', +R.jbDia || 0, 1], ['Dias Trab:', R.dt ?? R.dias], ['Dias Desc. Médico:', R.med || 0],
+      ['Asistencia a Sindicato', R.lic || 0], ['Dias Feriados', R.fer || 0], ['Horas Trab:', +R.horas || 0, 1]],
+    ing, des, apo, tIng:R.bruto, tDes:R.desc, neto:R.neto};
 }
-function descargarBoletas(w, rows) {
-  const doc = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Boletas semana ${semNum(w.inicio)} ${w.inicio}</title><style>body{margin:16px;background:#fff}${BOL_CSS}
-  .bol{margin-bottom:16px;page-break-inside:avoid}@page{size:A4;margin:10mm}</style></head><body>${rows.map((r, i) => boletaHTML(w, r, i + 1)).join('')}</body></html>`;
-  guardarArchivo(`boletas-semana-${w.inicio}.html`, doc, 'text/html');
+// Cuadrícula de una copia: celdas {r, c, c2, v, b (negrita), u (subrayado), al, bd:'ltrb', mon (importe), tot (total en S/)}
+function bolGrilla(d) {
+  const C = [], add = (r, c, c2, v, x = {}) => C.push({r, c, c2, v, ...x}), sinB = {};
+  add(2, 2, 7, d.sem, {b:1, al:'c'});
+  add(4, 0, 3, d.razon, {b:1, u:1}); add(5, 0, 3, d.dir, {b:1}); add(6, 0, 3, d.dist, {b:1}); add(7, 0, 3, 'RUC: ' + d.ruc, {b:1});
+  add(5, 5, 7, 'Boleta de Remuneraciones', {b:1, al:'c'}); add(6, 5, 7, 'R.M. N° 214 - 2007 - TR  -  13.08.2007', {b:1, al:'c'}); add(7, 4, 7, d.sem, {b:1, al:'r'});
+  const I0 = 8;   // recuadro de datos del trabajador: 8 filas
+  for (let i = 0; i < 8; i++) {
+    const r = I0 + i, t = i === 0 ? 't' : '', bo = i === 7 ? 'b' : '', iz = d.izq[i], de = d.der[i];
+    add(r, 0, 0, iz ? iz[0] : '', {bd:'l' + t + bo}); add(r, 1, 3, iz ? iz[1] : '', {bd:t + bo, al:i === 0 ? 'c' : ''});
+    add(r, 4, 4, de[0], {bd:'l' + t + bo}); add(r, 5, 5, de[1], {bd:t + bo, al:'r', n2:de[2]}); add(r, 6, 7, '', {bd:'r' + t + bo});
+  }
+  const H = I0 + 8; add(H, 0, 2, 'REMUNERACIONES', {b:1, al:'c', bd:'ltb'}); add(H, 3, 5, 'DESCUENTOS Y RETENCIONES', {b:1, al:'c', bd:'ltb'}); add(H, 6, 7, 'APORTACIONES', {b:1, al:'c', bd:'ltbr'});
+  const N = Math.max(10, d.ing.length, d.des.length, d.apo.length);
+  for (let i = 0; i < N; i++) {
+    const r = H + 1 + i, a = d.ing[i], b = d.des[i], c = d.apo[i];
+    add(r, 0, 1, a ? a[0] : '', {bd:'l'}); add(r, 2, 2, a ? a[1] : null, {mon:!!a, al:'r'});
+    add(r, 3, 4, b ? b[0] : '', {bd:'l'}); add(r, 5, 5, b ? b[1] : null, {mon:!!b, al:'r'});
+    add(r, 6, 6, c ? c[0] : '', {bd:'l'}); add(r, 7, 7, c ? c[1] : null, {mon:!!c, al:'r', bd:'r'});
+  }
+  const T = H + 1 + N;
+  add(T, 0, 1, 'Total Ingresos', {b:1, bd:'ltb'}); add(T, 2, 2, d.tIng, {b:1, tot:1, al:'r', bd:'tb'});
+  add(T, 3, 4, 'Total Descuentos', {b:1, bd:'ltb'}); add(T, 5, 5, d.tDes, {b:1, tot:1, al:'r', bd:'tb'});
+  add(T, 6, 6, 'Neto a Recibir', {b:1, bd:'ltb'}); add(T, 7, 7, d.neto, {b:1, tot:1, al:'r', bd:'tbr'});
+  const F = T + 7;   // línea de firmas
+  add(F, 0, 2, '-----------------------------------', {al:'c'}); add(F, 4, 6, '-----------------------------------', {al:'c'});
+  add(F + 1, 0, 2, 'Empleador', {al:'c'}); add(F + 1, 4, 6, 'Trabajador', {al:'c'});
+  return {C, filas:F + 2, logo:d.logo ? {r:0, c:0, alto:4, img:d.logo} : null, firma:d.firma ? {r:F - 4, c:0, c2:2, alto:4, img:d.firma} : null};
+}
+const bolTexto = x => x.tot ? 'S/ ' + nf2(x.v) : x.mon ? bMon(x.v) : x.n2 ? nf2(x.v) : (x.v ?? '');
+// En pantalla: la copia del trabajador como tabla (el logo y la firma van encima, en su lugar de la cuadrícula)
+function boletaHTML(w, r, n) {
+  const G = bolGrilla(bolDatos(w, r, n)), tot = BO_ANCHO.reduce((a, b) => a + b, 0), RH = 19, filas = Array.from({length:G.filas}, () => []);
+  G.C.forEach(x => filas[x.r].push(x));
+  const fila = cs => { let h = '', c = 0; cs.sort((a, b) => a.c - b.c);
+    for (const x of cs) { if (x.c > c) h += `<td colspan="${x.c - c}"></td>`;
+      const cl = [x.b && 'b', x.u && 'u', x.al, ...(x.bd || '').split('').map(k => 'b' + k)].filter(Boolean).join(' ');
+      h += `<td colspan="${x.c2 - x.c + 1}" class="${cl}">${esc(String(bolTexto(x)))}</td>`; c = x.c2 + 1; }
+    return h + (c < 8 ? `<td colspan="${8 - c}"></td>` : ''); };
+  const pc = c => (BO_ANCHO.slice(0, c).reduce((a, b) => a + b, 0) / tot * 100).toFixed(2) + '%';
+  const logo = G.logo ? `<img src="${G.logo.img.src}" alt="Logo" style="position:absolute;left:10px;top:12px;height:${4 * RH - 4}px;width:auto;max-width:${pc(2)}">` : '';
+  const firma = G.firma ? `<img src="${G.firma.img.src}" alt="Firma del empleador" style="position:absolute;left:calc(10px + ${pc(0)});top:${10 + G.firma.r * RH}px;height:${4 * RH}px;width:${pc(3)};object-fit:contain">` : '';
+  return `<div class="bo-wrap" style="position:relative"><table class="bo"><colgroup>${BO_ANCHO.map(a => `<col style="width:${(a / tot * 100).toFixed(2)}%">`).join('')}</colgroup><tbody>
+    ${filas.map(cs => `<tr style="height:${RH}px">${fila(cs)}</tr>`).join('')}</tbody></table>${logo}${firma}</div>`;
+}
+// Bibliotecas que se cargan solo al descargar
+const LIBS = {};
+function cargarLib(url, glob) {
+  if (window[glob]) return Promise.resolve(window[glob]);
+  return LIBS[url] || (LIBS[url] = new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = url;
+    sc.onload = () => window[glob] ? ok(window[glob]) : ko(new Error(glob)); sc.onerror = () => { delete LIBS[url]; ko(new Error(glob)); }; document.head.appendChild(sc); }));
+}
+const nomArchivo = (w, ext) => `BOLETAS ${normTxt((S.empresa || {}).razon || 'EMPRESA').replace(/[^A-Z0-9 .]+/g, '').trim()} SEMANA ${nSem(w)} ${fGuion(w.inicio).replace(/-/g, '.')} A ${fGuion(w.fin).replace(/-/g, '.')}.${ext}`;
+// PDF: A4 horizontal, una hoja por trabajador con dos copias (empleador y trabajador) separadas por una línea
+async function pdfBoletas(w, rows, todos) {
+  let J; try { J = await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf'); } catch (e) { return toast('No se pudo preparar el PDF. Revisa tu conexión e inténtalo otra vez.'); }
+  const doc = new J.jsPDF({orientation:'landscape', unit:'mm', format:'a4'}), PW = 297, M = 7, GAP = 8, CW = (PW - 2 * M - GAP) / 2;
+  const tot = BO_ANCHO.reduce((a, b) => a + b, 0), k = CW / tot, X = [0]; BO_ANCHO.forEach(a => X.push(X[X.length - 1] + a * k));
+  const RH = 4.25, FS = 6.9, Y0 = 12;
+  rows.forEach((r, pi) => {
+    if (pi) doc.addPage();
+    const G = bolGrilla(bolDatos(w, r, todos.indexOf(r) + 1));
+    doc.setDrawColor(31, 78, 158); doc.setLineWidth(.6); doc.line(PW / 2, 8, PW / 2, 202);
+    [M, M + CW + GAP].forEach(x0 => {
+      doc.setDrawColor(0); doc.setLineWidth(.2); doc.setTextColor(17, 17, 17);
+      G.C.forEach(x => {
+        const xa = x0 + X[x.c], xb = x0 + X[x.c2 + 1], y = Y0 + x.r * RH, bd = x.bd || '';
+        if (bd.includes('l')) doc.line(xa, y, xa, y + RH); if (bd.includes('r')) doc.line(xb, y, xb, y + RH);
+        if (bd.includes('t')) doc.line(xa, y, xb, y); if (bd.includes('b')) doc.line(xa, y + RH, xb, y + RH);
+        const t = String(bolTexto(x)); if (!t || (G.logo && x.r < 4 && x.c < 2)) return;
+        doc.setFont('helvetica', x.b ? 'bold' : 'normal'); doc.setFontSize(FS);
+        const ancho = xb - xa - 1.2; let txt = t; if (doc.getTextWidth(txt) > ancho) doc.setFontSize(Math.max(5.4, FS * ancho / doc.getTextWidth(txt)));
+        while (txt.length > 1 && doc.getTextWidth(txt) > ancho) txt = txt.slice(0, -1); const yt = y + RH * .68;
+        if (x.al === 'c') doc.text(txt, (xa + xb) / 2, yt, {align:'center'}); else if (x.al === 'r') doc.text(txt, xb - .8, yt, {align:'right'}); else doc.text(txt, xa + .8, yt);
+        if (x.u) { const tw = doc.getTextWidth(txt); doc.line(xa + .8, yt + .5, xa + .8 + tw, yt + .5); }
+      });
+      const pon = (im, xa, ya, maxW, maxH, centro, alias) => { if (!im || !im.src) return; const s = Math.min(maxW / im.w, maxH / im.h), iw = im.w * s, ih = im.h * s;
+        try { doc.addImage(im.src, /^data:image\/jpe?g/.test(im.src) ? 'JPEG' : 'PNG', centro ? xa + (maxW - iw) / 2 : xa, ya + (maxH - ih), iw, ih, alias, 'FAST'); } catch (e) {} };
+      if (G.logo) pon(G.logo.img, x0 + .5, Y0 - 1, X[2] - 1, 4 * RH, false, 'logo');
+      if (G.firma) pon(G.firma.img, x0 + X[0], Y0 + G.firma.r * RH, X[3], 4 * RH, true, 'firma');
+    });
+  });
+  await guardarArchivo(nomArchivo(w, 'pdf'), doc.output('arraybuffer'), 'application/pdf');
+}
+// Excel: mismo modelo, dos copias lado a lado (A–H y J–Q), un bloque por trabajador con salto de página
+async function xlsBoletas(w, rows, todos) {
+  let EJ; try { EJ = await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'ExcelJS'); } catch (e) { return toast('No se pudo preparar el Excel. Revisa tu conexión e inténtalo otra vez.'); }
+  const wb = new EJ.Workbook(), ws = wb.addWorksheet(('BOLETAS SEMANA ' + nSem(w)).slice(0, 31), {views:[{showGridLines:false}]});
+  ws.pageSetup = {paperSize:9, orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, horizontalCentered:true, margins:{left:.24, right:.24, top:.5, bottom:.5, header:.2, footer:.2}};
+  [...BO_ANCHO, .44, ...BO_ANCHO].forEach((a, i) => { ws.getColumn(i + 1).width = a; });
+  const MON = '_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * "-"??_ ;_ @_ ', TOT = '"S/"\\ #,##0.00', fino = {style:'thin', color:{argb:'FF000000'}};
+  const imgId = {}, idDe = im => { if (!im || !im.src) return null; if (!(im.src in imgId)) imgId[im.src] = wb.addImage({base64:im.src, extension:/^data:image\/jpe?g/.test(im.src) ? 'jpeg' : 'png'}); return imgId[im.src]; };
+  let base = 1;
+  rows.forEach(r => {
+    const G = bolGrilla(bolDatos(w, r, todos.indexOf(r) + 1));
+    [0, 9].forEach(c0 => {
+      G.C.forEach(x => {
+        const row = base + x.r, a = ws.getCell(row, c0 + x.c + 1);
+        if (x.c2 > x.c && (x.v !== '' && x.v != null || x.bd)) { try { ws.mergeCells(row, c0 + x.c + 1, row, c0 + x.c2 + 1); } catch (e) {} }
+        a.value = x.tot || x.mon || x.n2 ? (+r2(x.v) || 0) : (x.v === '' || x.v == null ? null : x.v);
+        if (x.tot) a.numFmt = TOT; else if (x.mon) a.numFmt = MON; else if (x.n2) a.numFmt = '0.00';
+        a.font = {name:'Calibri', size:11, bold:!!x.b, underline:!!x.u};
+        a.alignment = {horizontal:x.al === 'c' ? 'center' : x.al === 'r' ? 'right' : 'left', vertical:'middle'};
+        const bd = x.bd || '';
+        if (bd) for (let c = x.c; c <= x.c2; c++) { const cel = ws.getCell(row, c0 + c + 1);
+          cel.border = {...(bd.includes('l') && c === x.c ? {left:fino} : {}), ...(bd.includes('r') && c === x.c2 ? {right:fino} : {}), ...(bd.includes('t') ? {top:fino} : {}), ...(bd.includes('b') ? {bottom:fino} : {})}; }
+      });
+      const id1 = G.logo && idDe(G.logo.img); if (id1 != null) { const s = 72 / G.logo.img.h; ws.addImage(id1, {tl:{col:c0 + .02, row:base - 1 + .1}, ext:{width:Math.round(G.logo.img.w * s), height:72}}); }
+      const id2 = G.firma && idDe(G.firma.img); if (id2 != null) { const s = Math.min(70 / G.firma.img.h, 230 / G.firma.img.w); ws.addImage(id2, {tl:{col:c0 + .3, row:base - 1 + G.firma.r}, ext:{width:Math.round(G.firma.img.w * s), height:Math.round(G.firma.img.h * s)}}); }
+    });
+    for (let i = 0; i < G.filas; i++) ws.getCell(base + i, 9).border = {right:{style:'medium', color:{argb:'FF1F4E9E'}}};
+    base += G.filas + 2; ws.getRow(base - 1).addPageBreak();
+  });
+  const buf = await wb.xlsx.writeBuffer();
+  await guardarArchivo(nomArchivo(w, 'xlsx'), buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+// Imagen subida (logo o firma): se reduce y se guarda como PNG en base64 junto a su tamaño
+function leerImagen(file, maxW, maxH) {
+  return new Promise((ok, ko) => { const rd = new FileReader(); rd.onerror = ko; rd.onload = () => { const im = new Image(); im.onerror = ko; im.onload = () => {
+    const s = Math.min(1, maxW / im.naturalWidth, maxH / im.naturalHeight), cw = Math.max(1, Math.round(im.naturalWidth * s)), ch = Math.max(1, Math.round(im.naturalHeight * s));
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').drawImage(im, 0, 0, cw, ch); ok({src:cv.toDataURL('image/png'), w:cw, h:ch}); }; im.src = rd.result; }; rd.readAsDataURL(file); });
 }
 
 // Excel (SheetJS)
@@ -1755,7 +1876,7 @@ async function exportarXlsx(nombre, sheets) {
 const hojaAbonos = (titulo, filas) => [...cabecera(titulo), ['N°', 'DNI', 'Apellidos y nombres', 'Banco', 'N° de cuenta', 'Neto a abonar S/'],
   ...filas.map((f, i) => [i + 1, f.o.dni, f.o.nombres, f.o.banco || '', f.o.cuenta || '', +f.R.neto || 0]), ['', '', 'TOTAL', '', '', r2(filas.reduce((s, f) => s + (+f.R.neto || 0), 0))]];
 function xlsSemana(id) {
-  const w = S.semanas[id], rows = pagados(semRows(w)), T = sumR(rows.map(r => r.R)), cfg = cfgP(), tit = `Semana N° ${semNum(w.inicio)} · del ${semTxt(w)}${w.obra ? ' · Obra: ' + w.obra : ''}`;
+  const w = S.semanas[id], rows = pagados(semRows(w)), T = sumR(rows.map(r => r.R)), cfg = cfgP(), tit = `Semana N° ${nSem(w)} · del ${semTxt(w)}${w.obra ? ' · Obra: ' + w.obra : ''}`;
   const tareo = [...cabecera('Tareo semanal · ' + tit), ['N°', 'DNI', 'Apellidos y nombres', 'Categoría', ...DIAS.map((d, i) => d + ' ' + fdate(addD(w.inicio, i)).slice(0, 5)), 'Desc. médico', 'Feriado', 'Licencia', 'Reintegro', 'H.E. 60%', 'H.E. 100%', 'Días pagados', 'Horas', 'Tardanza (min)'],
     ...rows.map((r, i) => [i + 1, r.o.dni, r.o.nombres, CATS[r.o.cat] || '', ...horasFila(r.f || {}, cfg).map((x, i) => (r.f && r.f.ent && r.f.ent[i]) || x), r.R.med || 0, r.R.fer || 0, r.R.lic || 0, r.R.rei || 0, r.R.h60 || 0, r.R.h100 || 0, r.R.dias, r.R.horas || 0, r.R.tardMin || 0])];
   exportarXlsx(`planilla-semana-${w.inicio}.xlsx`, [
@@ -1786,7 +1907,7 @@ function xlsMes() {
   exportarXlsx(`consolidado-planilla-${per()}.xlsx`, [
     ['Consolidado', [...cabecera('Consolidado mensual de planilla de construcción civil · ' + mes), ['Semanas', ...encX], ...C.filas.map(f => [f.semanas, ...filaX(f.o, f.R)]), ['', '', 'TOTALES', '', '', ...COLS.map(([k]) => T[k])]],
       [{wch:8}, {wch:11}, {wch:32}, {wch:10}, {wch:14}, ...COLS.map(() => ({wch:13}))]],
-    ['Detalle semanal', [...cabecera('Detalle por semana · ' + mes), ['Semana N°', 'Del', 'Al', 'Obra', ...encX], ...C.det.map(x => [semNum(x.w.inicio), fdate(x.w.inicio), fdate(x.w.fin), x.w.obra || '', ...filaX(x.r.o, x.r.R)])],
+    ['Detalle semanal', [...cabecera('Detalle por semana · ' + mes), ['Semana N°', 'Del', 'Al', 'Obra', ...encX], ...C.det.map(x => [nSem(x.w), fdate(x.w.inicio), fdate(x.w.fin), x.w.obra || '', ...filaX(x.r.o, x.r.R)])],
       [{wch:9}, {wch:11}, {wch:11}, {wch:20}, {wch:11}, {wch:32}, {wch:10}, {wch:14}, ...COLS.map(() => ({wch:13}))]],
     ['Renta 5ta', renta, [{wch:11}, {wch:34}, {wch:9}, {wch:22}, {wch:18}]],
     ['Abonos', hojaAbonos('Abonos del mes · ' + mes, C.filas), [{wch:5}, {wch:11}, {wch:34}, {wch:14}, {wch:24}, {wch:16}]],
@@ -1827,13 +1948,13 @@ VIEWS.semanal = function () {
   if (!ws.length) return h + `<div class="card empty"><b>No hay semanas que terminen en ${perTxt()}</b>Carga el Excel de tareo de la obra o crea la semana con “Nueva semana”: el tareo se carga con la jornada completa (${cfg.jorLV} h de lunes a viernes y ${cfg.jorSab} h el sábado) para cada trabajador activo.</div>`;
   const w = S.semanas[S.semSel], rows = semRows(w), pg = pagados(rows), T = sumR(pg.map(r => r.R)), cl = !!w.cerrada, a = w.asientoId && S.asientos[w.asientoId];
   const tarde = pg.filter(r => r.R.tardMin > 0).length;
-  h += `<div class="toolbar"><div class="seg" role="tablist" aria-label="Semanas del mes">${ws.map(([id, x]) => `<button class="btn ${id === S.semSel ? 'on' : ''}" role="tab" aria-selected="${id === S.semSel}" data-act="pSel" data-id="${id}">Sem. ${semNum(x.inicio)} · ${fdate(x.inicio).slice(0, 5)}–${fdate(x.fin).slice(0, 5)}${x.cerrada ? ' ✓' : ''}</button>`).join('')}</div></div>`;
+  h += `<div class="toolbar"><div class="seg" role="tablist" aria-label="Semanas del mes">${ws.map(([id, x]) => `<button class="btn ${id === S.semSel ? 'on' : ''}" role="tab" aria-selected="${id === S.semSel}" data-act="pSel" data-id="${id}">Sem. ${nSem(x)} · ${fdate(x.inicio).slice(0, 5)}–${fdate(x.fin).slice(0, 5)}${x.cerrada ? ' ✓' : ''}</button>`).join('')}</div></div>`;
   h += `<div class="stats"><div class="card stat"><small>Trabajadores en planilla</small><strong>${pg.length}</strong><em>${T.horas} h trabajadas</em></div><div class="card stat"><small>Total bruto</small><strong>${fmt0(T.bruto)}</strong></div>
     <div class="card stat"><small>Descuentos</small><strong>${fmt0(T.desc)}</strong><em>Renta 5ta ${nf2(T.r5)}</em></div><div class="card stat"><small>Neto a pagar</small><strong>${fmt0(T.neto)}</strong></div>
     <div class="card stat"><small>Tardanzas</small><strong>${T.tardMin} min</strong><em>${tarde} trabajador${tarde === 1 ? '' : 'es'} · S/ ${nf2(T.tard)}</em></div>
     <div class="card stat"><small>Aportes empleador</small><strong>${fmt0(r2(T.essalud + T.sctr))}</strong></div></div>`;
   h += `<div class="toolbar">${cl ? `<span class="pill ok">Cerrada${a ? ' · asiento 35-' + esc(a.num) : ''}</span>` : '<span class="pill warn">Abierta</span>'}
-    <span class="muted">Semana N° ${semNum(w.inicio)} · del ${semTxt(w)}${w.obra ? ' · ' + esc(w.obra) : ''}</span>${w.ejemplo ? '<span class="pill">Ejemplo</span>' : ''}
+    <span class="muted">Semana N° ${nSem(w)} · del ${semTxt(w)}${w.obra ? ' · ' + esc(w.obra) : ''}</span>${w.ejemplo ? '<span class="pill">Ejemplo</span>' : ''}
     <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pBoletas">Ver boletas</button>
     <span class="mwrap"><button class="btn" data-act="menu" aria-haspopup="true" aria-expanded="false">Más acciones <svg class="ic" style="width:15px;height:15px"><use href="#i-more"/></svg></button><div class="menu" hidden>
       <button data-act="pDlBol"><svg class="ic"><use href="#i-down"/></svg>Descargar boletas</button><button data-act="pXlsSem"><svg class="ic"><use href="#i-sheet"/></svg>Exportar a Excel (planilla, tareo y abonos)</button>
@@ -1873,7 +1994,7 @@ VIEWS.consolidado = function () {
     <div class="card stat"><small>ONP + AFP</small><strong>${fmt0(r2(T.onp + T.afp))}</strong></div><div class="card stat"><small>Renta de 5ta</small><strong>${fmt0(T.r5)}</strong></div>
     <div class="card stat"><small>Tardanzas</small><strong>${T.tardMin} min</strong><em>S/ ${nf2(T.tard)}</em></div>
     <div class="card stat"><small>EsSalud + SCTR</small><strong>${fmt0(r2(T.essalud + T.sctr))}</strong></div><div class="card stat"><small>Costo laboral total</small><strong>${fmt0(r2(T.bruto + T.essalud + T.sctr))}</strong></div></div>`;
-  h += `<div class="toolbar"><span class="muted">Semanas incluidas:</span>${C.ws.map(([id, w]) => `<button class="btn sm" data-act="pIrSemana" data-id="${id}">N° ${semNum(w.inicio)} · ${fdate(w.inicio).slice(0, 5)}–${fdate(w.fin).slice(0, 5)} ${w.cerrada ? '✓' : '(abierta)'}</button>`).join('')}</div>`;
+  h += `<div class="toolbar"><span class="muted">Semanas incluidas:</span>${C.ws.map(([id, w]) => `<button class="btn sm" data-act="pIrSemana" data-id="${id}">N° ${nSem(w)} · ${fdate(w.inicio).slice(0, 5)}–${fdate(w.fin).slice(0, 5)} ${w.cerrada ? '✓' : '(abierta)'}</button>`).join('')}</div>`;
   return h + tablaConceptos(C.filas, T, true) + `<p class="muted" style="font-size:12px">El Excel incluye las hojas Consolidado, Detalle semanal, Renta 5ta, Abonos (banco y cuenta) y Resumen.</p>`;
 };
 VIEWS.tabla = function () {
@@ -1946,7 +2067,7 @@ VIEWS.inicio = function () {
     <div class="stat"><small>Por cobrar</small><strong>${fmt0(sal('12'))}</strong><em>Clientes, cuenta 12</em></div>
     <div class="stat"><small>Por pagar</small><strong>${fmt0(-sal('42'))}</strong><em>Proveedores, cuenta 42</em></div>
     <div class="stat"><small>Costo laboral del mes</small><strong>${fmt0(costo)}</strong><em>Planilla + EsSalud + SCTR</em></div></div>`;
-  const semData = C.ws.map(([, w]) => { const T = sumR(pagados(semRows(w)).map(r => r.R)); return {l:'Semana ' + semNum(w.inicio) + ' (' + semTxt(w) + ')', c:'Sem. ' + semNum(w.inicio), v:r2(T.bruto + T.essalud + T.sctr)}; });
+  const semData = C.ws.map(([, w]) => { const T = sumR(pagados(semRows(w)).map(r => r.R)); return {l:'Semana ' + nSem(w) + ' (' + semTxt(w) + ')', c:'Sem. ' + nSem(w), v:r2(T.bruto + T.essalud + T.sctr)}; });
   const porCat = Object.entries(CATS).map(([k, n]) => ({l:n, v:r2(C.filas.filter(f => f.o.cat === k).reduce((s, f) => s + f.R.neto, 0))}));
   h += `<div class="grid3">
     <section class="card panel chart"><h3>Ventas netas por mes</h3><div class="pbody">${barras(meses.map(m => ({l:m.l, c:m.c, v:ventasMes(m.p)})), 'Ventas netas de los últimos seis meses')}</div></section>
@@ -1957,7 +2078,7 @@ VIEWS.inicio = function () {
   const sinAs = ['compras', 'ventas'].flatMap(t => Object.values(S[t]).filter(r => (r.fecha || '').slice(0, 7) === per() && !S.asientos[r.asientoId]).map(() => t));
   const items = [
     ...desc.map(([id, a]) => `<li><span class="pill bad">Descuadrado</span><span>Comprobante ${a.sub}-${esc(a.num)} · ${esc(a.glosa)}</span><button class="btn sm" data-act="verAsiento" data-id="${id}">Revisar</button></li>`),
-    ...abiertas.map(([id, w]) => `<li><span class="pill warn">Abierta</span><span>Planilla semana N° ${semNum(w.inicio)} · del ${semTxt(w)}</span><button class="btn sm" data-act="pIrSemana" data-id="${id}">Abrir</button></li>`),
+    ...abiertas.map(([id, w]) => `<li><span class="pill warn">Abierta</span><span>Planilla semana N° ${nSem(w)} · del ${semTxt(w)}</span><button class="btn sm" data-act="pIrSemana" data-id="${id}">Abrir</button></li>`),
     ...(sinAs.length ? [`<li><span class="pill bad">Sin asiento</span><span>${sinAs.length} comprobante(s) de compras o ventas sin asiento</span></li>`] : [])];
   h += `<h3 class="sec">Requiere atención</h3><section class="card">${items.length ? `<ul class="alerts">${items.join('')}</ul>` : `<p class="empty" style="padding:22px"><b>Todo en orden</b>No hay comprobantes descuadrados ni semanas abiertas en ${perTxt()}.</p>`}</section>`;
   return h;
@@ -2298,6 +2419,7 @@ function semModal() {
   let ini = ult ? addD(ult, 7) : per() + '-01'; while (dow(ini) !== 1) ini = addD(ini, 1);
   openModal(`<header><h2>Nueva semana de planilla</h2></header><form id="semForm"><div class="body"><div class="fields">
     <label class="f"><span>Lunes de inicio</span><input type="date" id="sIni" value="${ini}" required></label>
+    <label class="f"><span>N° de semana</span><input type="number" id="sNum" min="1" max="99" value="${(() => { const u = Object.values(S.semanas).sort((a, b) => a.inicio.localeCompare(b.inicio)).pop(); return u ? Math.min(99, nSem(u) + 1) : semNum(ini); })()}"></label>
     <label class="f wide"><span>Obra</span><input id="sObra" value="${esc(cfg.obra || '')}" placeholder="Ej. Edificio multifamiliar Los Pinos"></label></div>
     <p class="muted" style="margin:0;font-size:12.5px">La semana va de lunes a domingo y se consolida en el mes en que termina. El tareo se carga con la jornada completa (${cfg.jorLV} h de lunes a viernes y ${cfg.jorSab} h el sábado) para cada trabajador activo; luego corriges faltas, tardanzas y descansos.</p></div>
     <footer><span class="msg" id="sMsg"></span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Crear semana</button></span></footer></form>`);
@@ -2308,7 +2430,7 @@ async function guardarSem() {
   const id = 'w' + ini; if (S.semanas[id]) return msg.textContent = 'Esa semana ya existe.';
   const filas = {}, fin = addD(ini, 6);
   Object.entries(S.obreros).forEach(([k, o]) => { if (o.activo !== false && (!o.cese || o.cese >= ini) && (!o.ingreso || o.ingreso <= fin)) filas[k] = {h:progDia(cfg)}; });
-  const w = {inicio:ini, fin, obra, filas, cerrada:false};
+  const num = Math.round(+($('#sNum') || {}).value) || 0, w = {inicio:ini, fin, obra, filas, cerrada:false, ...(num >= 1 && num <= 99 ? {num} : {})};
   try { await put('semanas', id, w); if (obra !== (cfg.obra || '')) await putConfig('planilla', {...cfg, obra});
     S.semSel = id; const [y, m] = w.fin.split('-'); S.y = +y; S.m = +m; $('#selMes').value = S.m; $('#selAnio').value = S.y; closeModal(); render(); toast('Semana creada.'); }
   catch (e) { msg.textContent = failMsg(e); }
@@ -2322,7 +2444,7 @@ async function cerrarSemana(id) {
   const w = S.semanas[id], rows = pagados(semRows(w)); if (!rows.length) return toast('La semana no tiene días trabajados.');
   const T = sumR(rows.map(r => r.R)), ben = !!cfgP().benef, L = [];
   try { await asegurarCuentas(['6211','6214','6215','6221','6271','6273','6291','4031','4032','40173','4071','4111','4699']); } catch (e) { return toast(failMsg(e)); }
-  const ln = (cta, glosa, debe, haber) => { if (r2(debe) || r2(haber)) L.push({cta, glosa, ruc:'', doc:'Sem. ' + semNum(w.inicio), debe:r2(debe), haber:r2(haber)}); };
+  const ln = (cta, glosa, debe, haber) => { if (r2(debe) || r2(haber)) L.push({cta, glosa, ruc:'', doc:'Sem. ' + nSem(w), debe:r2(debe), haber:r2(haber)}); };
   ln('6211', 'Jornal, DSO, BUC, BAE, horas extras y domingo, menos tardanzas', T.jb + T.dso + T.buc + T.bae + T.he + T.dom - T.tard, 0);
   ln('6221', 'Movilidad, asignaciones y otros ingresos', T.mov + T.oi + T.asigFam + (ben ? T.asig : 0), 0);
   if (ben) { ln('6214', 'Gratificación y bonif. extraordinaria Ley 30334', T.grat + T.bext, 0); ln('6215', 'Vacaciones truncas', T.vac, 0); ln('6291', 'Indemnización 15%', T.indem, 0); }
@@ -2332,7 +2454,7 @@ async function cerrarSemana(id) {
   ln('4031', 'EsSalud por pagar', 0, T.essalud); ln('4699', 'SCTR por pagar', 0, T.sctr);
   const t = totales(L); ln('4111', 'Neto a pagar a trabajadores', 0, r2(t.d - t.h));
   const aid = w.asientoId || uid(), p = w.fin.slice(0, 7);
-  const asiento = {sub:'35', num:nextNum('35', p, aid), fecha:w.fin, per:p, glosa:`Planilla de obra semana N° ${semNum(w.inicio)} del ${semTxt(w)}${w.obra ? ' · ' + w.obra : ''}`, moneda:'PEN', tc:1, lineas:conDestinos(L), origen:'semanas/' + id};
+  const asiento = {sub:'35', num:nextNum('35', p, aid), fecha:w.fin, per:p, glosa:`Planilla de obra semana N° ${nSem(w)} del ${semTxt(w)}${w.obra ? ' · ' + w.obra : ''}`, moneda:'PEN', tc:1, lineas:conDestinos(L), origen:'semanas/' + id};
   const res = rows.map(r => ({id:r.id, o:obrSnap(r.o), f:JSON.parse(JSON.stringify(r.f || {})), R:r.R}));
   try { await put('asientos', aid, asiento); await put('semanas', id, {...w, cerrada:true, res, asientoId:aid}); toast(`Semana cerrada. Asiento 35-${asiento.num} generado.`); } catch (e) { toast(failMsg(e)); }
 }
@@ -2354,12 +2476,31 @@ document.addEventListener('click', async e => {
   if (act === 'pDelSem') { if (!armed(t)) return; try { await del('semanas', S.semSel); toast('Semana eliminada.'); } catch (x) { toast(failMsg(x)); } return; }
   if (act === 'pBoleta' || act === 'pBoletas') { const all = pagados(semRows(w)), rows = all.filter(r => act === 'pBoletas' || r.id === t.dataset.oid);
     if (!rows.length) return toast('No hay trabajadores con días en esta semana.');
-    openModal(`<header><h2>${rows.length > 1 ? 'Boletas de pago · ' + rows.length + ' trabajadores' : 'Boleta de pago'}</h2></header><div class="body"><div class="bols">${rows.map(r => boletaHTML(w, r, all.indexOf(r) + 1)).join('')}</div></div>
-      <footer><span class="muted" style="font-size:12px">Descarga el archivo y ábrelo en tu navegador para imprimir.</span><span style="margin-left:auto;display:flex;gap:8px"><button class="btn" data-act="close">Cerrar</button><button class="btn primary" data-act="pDlBol" ${act === 'pBoleta' ? `data-oid="${t.dataset.oid}"` : ''}>Descargar ${rows.length > 1 ? 'boletas' : 'boleta'}</button></span></footer>`); return; }
-  if (act === 'pDlBol') { const rows = pagados(semRows(w)).filter(r => !t.dataset.oid || r.id === t.dataset.oid); if (rows.length) descargarBoletas(w, rows); return; }
+    const oid = act === 'pBoleta' ? `data-oid="${t.dataset.oid}"` : '';
+    openModal(`<header><h2>${rows.length > 1 ? 'Boletas de pago · ' + rows.length + ' trabajadores' : 'Boleta de pago'}</h2></header><div class="body">
+      <div class="toolbar" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><span>N° de semana en la boleta</span><input id="bolNum" type="number" min="1" max="99" value="${nSem(w)}" style="width:80px" ${puedeEditar() ? '' : 'disabled'}></label>
+      <span class="muted" style="font-size:12.5px">La descarga trae dos copias por hoja (empleador y trabajador), en A4 horizontal.${S.marca && S.marca.logo ? '' : ' Sube el logo y la firma en Empresa → Boletas de pago.'}</span></div>
+      <div class="bols">${rows.map(r => boletaHTML(w, r, all.indexOf(r) + 1)).join('')}</div></div>
+      <footer><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="close">Cerrar</button><button class="btn" data-act="pXlsBol" ${oid}>Descargar Excel</button><button class="btn primary" data-act="pPdfBol" ${oid}>Descargar PDF</button></span></footer>`); return; }
+  if (act === 'pPdfBol' || act === 'pXlsBol') { const todos = pagados(semRows(w)), rows = todos.filter(r => !t.dataset.oid || r.id === t.dataset.oid); if (!rows.length) return;
+    const tx = t.textContent; t.disabled = true; t.textContent = 'Preparando…';
+    try { await (act === 'pPdfBol' ? pdfBoletas(w, rows, todos) : xlsBoletas(w, rows, todos)); } catch (x) { toast('No se pudo generar el archivo.'); } finally { t.disabled = false; t.textContent = tx; } return; }
   if (act === 'pXlsSem') return xlsSemana(S.semSel);
+  if (act === 'bmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+    inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
+      try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
+      catch (x) { toast(x && x.code ? failMsg(x) : 'No se pudo leer la imagen. Prueba con un PNG o JPG.'); } };
+    inp.click(); return; }
+  if (act === 'bmQuitar') { if (!armed(t)) return; const m = {...(S.marca || {})}; delete m[t.dataset.k]; try { await putConfig('boleta', m); render(); } catch (x) { toast(failMsg(x)); } return; }
   if (act === 'pXlsMes') return xlsMes();
   if (act === 'pCfgReset') { if (!armed(t)) return; try { await putConfig('planilla', {...CFG_PLA, obra:cfgP().obra || ''}); toast('Tabla 2026 restablecida.'); } catch (x) { toast(failMsg(x)); } return; }
+});
+// Boletas: N° de semana (repinta la vista previa) y distrito del encabezado
+document.addEventListener('change', async e => { const el = e.target;
+  if (el.id === 'bolNum') { const id = S.semSel, w = S.semanas[id], v = Math.round(+el.value); if (!w) return; if (!(v >= 1 && v <= 99)) { el.value = nSem(w); return toast('El N° de semana va de 1 a 99.'); }
+    const { res, ...rest } = w; try { await put('semanas', id, {...rest, num:v}); const ws = S.semanas[id] || {...w, num:v}, all = pagados(semRows(ws)), b = $('.bols'), oid = ($('[data-act=pPdfBol]') || {dataset:{}}).dataset.oid;
+      if (b) b.innerHTML = all.filter(r => !oid || r.id === oid).map(r => boletaHTML(ws, r, all.indexOf(r) + 1)).join(''); toast('N° de semana guardado.'); } catch (x) { toast(failMsg(x)); } return; }
+  if (el.id === 'bmDist') { try { await putConfig('boleta', {...(S.marca || {}), dist:el.value.trim().toUpperCase()}); toast('Guardado.'); } catch (x) { toast(failMsg(x)); } }
 });
 // Tareo: horas por día (h0–h6), días de descanso médico/feriado/reintegro, horas extras e importes; "r5" vacío vuelve al cálculo automático
 document.addEventListener('change', e => {
@@ -2530,7 +2671,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v22';
+const VERSION_APP = 'kipu-v23';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
