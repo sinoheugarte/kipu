@@ -1202,7 +1202,7 @@ empresa() {
     <label class="f wide"><span>Dirección (aparece en las boletas)</span><input id="eDir" value="${esc(e.dir)}" placeholder="Jr. … N° …, distrito, provincia" ${adm ? '' : 'disabled'}></label></div>
     ${adm ? '<div><button class="btn primary" type="submit">Guardar datos</button></div>' : ''}</form>`;
   const mc = S.marca || {}, ed = puedeEditar(), img = (k, t) => `<div class="bm-img"><span>${t}</span><div class="bm-prev">${mc[k] && mc[k].src ? `<img src="${mc[k].src}" alt="${t}">` : '<em>Sin imagen</em>'}</div>
-      ${ed ? `<span class="bm-acc"><button type="button" class="btn" data-act="bmSubir" data-k="${k}">${mc[k] ? 'Cambiar' : 'Subir imagen'}</button>${mc[k] ? `<button type="button" class="btn ghost" data-act="bmQuitar" data-k="${k}" data-label="Quitar">Quitar</button>` : ''}</span>` : ''}</div>`;
+      ${ed ? `<span class="bm-acc"><button type="button" class="btn" data-act="pBmSubir" data-k="${k}">${mc[k] ? 'Cambiar' : 'Subir imagen'}</button>${mc[k] ? `<button type="button" class="btn ghost" data-act="pBmQuitar" data-k="${k}" data-label="Quitar">Quitar</button>` : ''}</span>` : ''}</div>`;
   h += `<div class="card" style="padding:16px;margin-top:14px;max-width:640px"><b>Boletas de pago</b>
     <p class="muted" style="margin:6px 0 12px">Encabezado y firma de las boletas (PDF y Excel). Las imágenes se guardan solo en la base de esta empresa.</p>
     <label class="f wide"><span>Departamento - provincia - distrito</span><input id="bmDist" value="${esc(mc.dist || '')}" placeholder="LIMA-LIMA-JESÚS MARÍA" ${ed ? '' : 'disabled'}></label>
@@ -2486,12 +2486,12 @@ document.addEventListener('click', async e => {
     const tx = t.textContent; t.disabled = true; t.textContent = 'Preparando…';
     try { await (act === 'pPdfBol' ? pdfBoletas(w, rows, todos) : xlsBoletas(w, rows, todos)); } catch (x) { toast('No se pudo generar el archivo.'); } finally { t.disabled = false; t.textContent = tx; } return; }
   if (act === 'pXlsSem') return xlsSemana(S.semSel);
-  if (act === 'bmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+  if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
       catch (x) { toast(x && x.code ? failMsg(x) : 'No se pudo leer la imagen. Prueba con un PNG o JPG.'); } };
     inp.click(); return; }
-  if (act === 'bmQuitar') { if (!armed(t)) return; const m = {...(S.marca || {})}; delete m[t.dataset.k]; try { await putConfig('boleta', m); render(); } catch (x) { toast(failMsg(x)); } return; }
+  if (act === 'pBmQuitar') { if (!armed(t)) return; const m = {...(S.marca || {})}; delete m[t.dataset.k]; try { await putConfig('boleta', m); render(); } catch (x) { toast(failMsg(x)); } return; }
   if (act === 'pXlsMes') return xlsMes();
   if (act === 'pCfgReset') { if (!armed(t)) return; try { await putConfig('planilla', {...CFG_PLA, obra:cfgP().obra || ''}); toast('Tabla 2026 restablecida.'); } catch (x) { toast(failMsg(x)); } return; }
 });
@@ -2671,7 +2671,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v23';
+const VERSION_APP = 'kipu-v24';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
