@@ -279,101 +279,105 @@ function encabezadoX(wb, ws, D, ultCol, logoId) {
   for (let c = 2; c <= ultCol; c++) ws.getCell(5, c).border = {bottom:{style:'medium', color:{argb:argb(C.gold)}}};
   ws.getRow(5).height = 8;
 }
-// Cuadro resumen en la hoja Resumen: devuelve dónde quedó cada columna (para los gráficos)
+// Nombres de columna de una tabla de Excel: únicos y sin los caracteres reservados de las referencias estructuradas
+const nombresTabla = ts => { const vistos = {}; return ts.map(t => { let b = String(t).replace(/[\[\]#'\n\r]/g, ' ').replace(/\s+/g, ' ').trim() || 'Columna', n = b, i = 2;
+  while (vistos[n.toLowerCase()]) n = b + ' ' + i++; vistos[n.toLowerCase()] = 1; return n; }); };
+const esNumX = f => f !== 'txt' && f !== 'fecha';
+const valX = (f, v) => f === 'fecha' ? (v ? new Date(v + 'T00:00:00Z') : null) : f === 'txt' ? (v == null || v === '' ? null : v) : (+v || 0);
+// Cuadro resumen como tabla de Excel (Insertar → Tabla): encabezado, filas en bandas y fila de totales. Devuelve dónde quedó cada columna (para los gráficos)
 function cuadroX(ws, T, r, c) {
   const t = ws.getCell(r, c); t.value = T.titulo; t.font = {name:'Calibri', size:12, bold:true, color:{argb:argb(C.ink)}};
-  const pos = []; let cc = c; T.cols.forEach(col => { pos.push(cc); cc += col.span || 1; });
-  const celda = (y, j) => { const sp = T.cols[j].span || 1; if (sp > 1) ws.mergeCells(y, pos[j], y, pos[j] + sp - 1); return ws.getCell(y, pos[j]); };
-  const pinta = (y, j, fn) => { for (let z = 0; z < (T.cols[j].span || 1); z++) fn(ws.getCell(y, pos[j] + z)); };
-  const h = r + 1; if (T.cols.some(col => col.t.length > 13 * (col.span || 1))) ws.getRow(h).height = 30;
-  T.cols.forEach((col, j) => { const x = celda(h, j); x.value = col.t; x.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.white)}};
-    pinta(h, j, z => z.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(C.navy)}}); x.alignment = {horizontal:j ? 'right' : 'left', vertical:'middle', wrapText:true}; });
-  const r1 = h + 1;
-  T.filas.forEach((f, i) => T.cols.forEach((col, j) => { const x = celda(r1 + i, j), v = f[col.k];
-    x.value = col.f === 'fecha' ? (v ? new Date(v + 'T00:00:00Z') : null) : col.f === 'txt' ? v : (+v || 0); x.numFmt = XF[col.f];
-    x.font = {name:'Calibri', size:10, italic:!!f.aj, color:{argb:argb(f.aj ? C.slate : C.ink)}}; pinta(r1 + i, j, z => z.border = {bottom:fino()}); if (col.f !== 'txt') x.alignment = {horizontal:'right'}; }));
-  const r2_ = r1 + T.filas.length - 1;
-  if (T.total) { const rt = r2_ + 1;
-    T.cols.forEach((col, j) => { const x = celda(rt, j), L = colL(pos[j] - 1);
-      if (!j) x.value = 'Total'; else if (col.f === 'pct') x.value = 1; else if (col.f !== 'txt' && col.f !== 'fecha' && T.filas.length) x.value = {formula:`SUM(${L}${r1}:${L}${r2_})`, result:r2(T.filas.reduce((s, f) => s + (+f[col.k] || 0), 0))};
-      x.numFmt = XF[col.f]; x.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.ink)}}; if (j) x.alignment = {horizontal:'right'};
-      pinta(rt, j, z => { z.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(C.soft)}}; z.border = {top:{style:'thin', color:{argb:argb(C.navy)}}}; }); }); }
-  const ref = {}; T.cols.forEach((col, j) => ref[col.k] = {col:pos[j], r1, r2:r2_});
-  return {fin:r2_ + (T.total ? 1 : 0), ref};
+  const h = r + 1, r1 = h + 1, n = T.filas.length, r2_ = r1 + n - 1, tot = !!T.total && n > 0, rt = r2_ + 1, nombres = nombresTabla(T.cols.map(col => col.t));
+  ws.addTable({name:'Cuadro_' + T.id, ref:colL(c - 1) + h, headerRow:true, totalsRow:tot, style:{theme:'TableStyleMedium2', showRowStripes:true},
+    columns:T.cols.map((col, j) => ({name:nombres[j], filterButton:false, ...(!tot ? {} : !j ? {totalsRowLabel:'Total', totalsRowFunction:'none'}
+      : esNumX(col.f) ? {totalsRowFunction:'sum', totalsRowResult:r2(T.filas.reduce((s, f) => s + (+f[col.k] || 0), 0))} : {totalsRowFunction:'none'})})),
+    rows:T.filas.map(f => T.cols.map(col => valX(col.f, f[col.k])))});
+  if (T.cols.some((col, j) => col.t.length > (ws.getColumn(c + j).width || 9) - 1)) ws.getRow(h).height = 30;
+  T.cols.forEach((col, j) => { const al = {horizontal:j ? 'right' : 'left', vertical:'middle'};
+    const x = ws.getCell(h, c + j); x.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.white)}}; x.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(C.navy)}}; x.alignment = {...al, wrapText:true};
+    T.filas.forEach((f, i) => { const y = ws.getCell(r1 + i, c + j); y.numFmt = XF[col.f]; y.font = {name:'Calibri', size:10, italic:!!f.aj, color:{argb:argb(f.aj ? C.slate : C.ink)}}; y.alignment = al; });
+    if (tot) { const z = ws.getCell(rt, c + j); z.numFmt = XF[col.f]; z.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.ink)}}; z.alignment = al;
+      z.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb('E3E9F6')}}; z.border = {top:{style:'thin', color:{argb:argb(C.navy)}}}; } });
+  const ref = {}; T.cols.forEach((col, j) => ref[col.k] = {col:c + j, r1, r2:r2_});
+  return {fin:tot ? rt : r2_, ref};
 }
 const refX = (hoja, col, r1, r2_) => `'${hoja.replace(/'/g, "''")}'!$${colL(col - 1)}$${r1}:$${colL(col - 1)}$${r2_}`;
 function hojaResumen(wb, D, logoId, graf) {
   const ws = wb.addWorksheet('Resumen', {views:[{showGridLines:false}], properties:{tabColor:{argb:argb(C.navy)}}});
   ws.pageSetup = {paperSize:9, orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, horizontalCentered:true, margins:{left:.4, right:.4, top:.5, bottom:.5, header:.2, footer:.2}};
   ws.headerFooter = {oddFooter:'&L&8' + D.meta.empresa.replace(/&/g, '&&') + ' · ' + D.meta.titulo + '&R&8Página &P de &N'};
-  ws.getColumn(1).width = 2; for (let c = 2; c <= 14; c++) ws.getColumn(c).width = 14;
+  // B lleva los conceptos (columna ancha); C a N, importes
+  ws.getColumn(1).width = 2; ws.getColumn(2).width = 34; for (let c = 3; c <= 14; c++) ws.getColumn(c).width = 13;
   encabezadoX(wb, ws, D, 14, logoId);
   // los gráficos nativos van en el dibujo de la hoja: sin logo se crea con una imagen transparente de 1 px
   if (logoId == null) ws.addImage(wb.addImage({base64:PNG1, extension:'png'}), {tl:{col:0, row:0}, ext:{width:1, height:1}});
-  // indicadores: 4 por fila, cada uno de 3 columnas
+  // indicadores: 4 por fila
+  const TILES = [[2, 2], [3, 6], [7, 10], [11, 14]];
   let r = 7;
-  D.kpis.forEach((k, i) => { const rr = r + Math.floor(i / 4) * 4, c1 = 2 + (i % 4) * 3, c2 = c1 + 2;
+  D.kpis.forEach((k, i) => { const rr = r + Math.floor(i / 4) * 4, [c1, c2] = TILES[i % 4];
     [[rr, k.l, {size:9.5, color:{argb:argb(C.slate)}}], [rr + 1, k.f === 'S/' ? +r2(k.v) : +k.v, {size:17, bold:true, color:{argb:argb(k.d ? C.navy : C.ink)}}], [rr + 2, k.s || '', {size:9, color:{argb:argb(C.slate)}}]].forEach(([y, v, font]) => {
-      ws.mergeCells(y, c1, y, c2); const x = ws.getCell(y, c1); x.value = v; x.font = {name:'Calibri', ...font};
+      if (c2 > c1) ws.mergeCells(y, c1, y, c2); const x = ws.getCell(y, c1); x.value = v; x.font = {name:'Calibri', ...font};
       if (y === rr + 1) x.numFmt = k.f === 'S/' ? '"S/ "#,##0.00' : k.f === 'h' ? '#,##0.0' : '#,##0';
       x.alignment = {horizontal:'left', vertical:'middle', indent:1};
       for (let c = c1; c <= c2; c++) { const z = ws.getCell(y, c); z.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(k.d ? 'EAF0FB' : C.soft)}};
         z.border = {...(c === c1 ? {left:{style:'thick', color:{argb:argb(k.d ? C.navy : C.gold)}}} : {})}; } });
     ws.getRow(rr + 1).height = 26; });
   r += Math.ceil(D.kpis.length / 4) * 4 + 1;
-  const ubic = {}, poner = (id, rr, cc) => { const T = D.tablas[id]; if (!T || !T.filas.length) return rr; const o = cuadroX(ws, T, rr, cc); ubic[id] = o.ref; return o.fin; };
-  const chartAt = (id, c1, r1, c2, r2_) => { const ch = D.charts.find(x => x.id === id); if (ch && ch.cats.length) graf.push({hoja:'Resumen', ch, at:{c1, r1, c2, r2:r2_}}); };
+  const ubic = {}, poner = (id, rr, cc) => { const T = D.tablas[id]; if (!T || !T.filas.length) return rr - 2; const o = cuadroX(ws, T, rr, cc); ubic[id] = o.ref; return o.fin; };
+  const chartAt = (id, c1, r1, c2, r2_) => { const ch = D.charts.find(x => x.id === id); if (ch && ch.cats.length) { graf.push({hoja:'Resumen', ch, at:{c1, r1, c2, r2:r2_}}); return r2_; } return r1; };
+  const filasBarH = id => Math.max(15, Math.ceil(((D.charts.find(x => x.id === id) || {cats:[]}).cats.length) * 1.6) + 5);
+  const corte = () => ws.getRow(r - 1).addPageBreak();
   if (D.meta.tipo === 'planilla') {
+    // 1) costo por categoría y, debajo, sus dos gráficos
     r = poner('porCat', r, 2) + 2;
-    chartAt('c1', 1, r, 7, r + 17); chartAt('c2', 7, r, 14, r + 17); r += 19; ws.getRow(r - 1).addPageBreak();
-    const a = poner('ingresos', r, 2), b = poner('descuentos', r, 7), c = poner('pensiones', r, 12), d = poner('aportes', c + 2, 12);
-    r = Math.max(a, b, d) + 2;
-    chartAt('c3', 1, r, 7, r + Math.max(14, (D.tablas.ingresos.filas.length) * 2 + 4)); chartAt('c4', 7, r, 14, r + Math.max(14, D.tablas.ingresos.filas.length * 2 + 4));
-    r += Math.max(14, D.tablas.ingresos.filas.length * 2 + 4) + 2;
-    ws.getRow(r - 1).addPageBreak();
-    if (D.tablas.semanas) { r = poner('semanas', r, 2) + 2; chartAt('c6', 1, r, 11, r + 17); r += 19; ws.getRow(r - 1).addPageBreak(); }
+    chartAt('c1', 1, r, 6, r + 17); chartAt('c2', 6, r, 14, r + 17); r += 19; corte();
+    // 2) remuneraciones: tabla a la izquierda, gráfico a la derecha
+    let a = poner('ingresos', r, 2); const g3 = chartAt('c3', 5, r, 14, r + filasBarH('c3')); r = Math.max(a, g3) + 2;
+    // 3) descuentos, pensiones y aportes apilados, con el gráfico de pensiones al lado
+    const r0 = r; a = poner('descuentos', r, 2); a = poner('pensiones', a + 2, 2); a = poner('aportes', a + 2, 2);
+    const g4 = chartAt('c4', 5, r0, 14, r0 + 17); r = Math.max(a, g4) + 2; corte();
+    // 4) evolución semanal (solo el mes)
+    if (D.tablas.semanas && D.tablas.semanas.filas.length) { r = poner('semanas', r, 2) + 2; chartAt('c6', 1, r, 11, r + 17); r += 19; corte(); }
   }
-  const rb = r, fb = poner('bancos', r, 2);
-  chartAt('c5', 6, rb, 14, Math.max(fb + 1, rb + 3 + D.tablas.bancos.filas.length * 2));
-  // las referencias de los gráficos apuntan a las celdas de los cuadros
+  // 5) bancos
+  const rb = r, fb = poner('bancos', r, 2); chartAt('c5', 5, rb, 14, Math.max(fb + 1, rb + filasBarH('c5')));
+  // las referencias de los gráficos apuntan a las celdas de las tablas
   graf.filter(g => g.hoja === 'Resumen').forEach(g => { const ch = g.ch, u = ubic[ch.tabla];
     if (u) { const r1 = u[ch.cat].r1, r2_ = r1 + ch.cats.length - 1;   // sin la fila de ajuste por redondeo
       g.cats = {ref:refX('Resumen', u[ch.cat].col, r1, r2_), vals:ch.cats}; g.series = ch.series.map(s => ({n:s.n, vals:s.vals, ref:refX('Resumen', u[s.k].col, r1, r2_)})); } });
   return ws;
 }
+// Hoja de detalle: una tabla de Excel con filtros, bandas y fila de totales (SUBTOTAL, que sigue a los filtros)
 function hojaDetalle(wb, D, det, logoId) {
   const cols = det.cols, nombreIdx = cols.findIndex(c => c.nombre), ult = cols.length + 1, grupos = cols.some(c => c.g);
-  const hr = grupos ? 8 : 7, r1 = hr + 1;
+  const hr = grupos ? 8 : 7, r1 = hr + 1, n = det.filas.length, rN = r1 + Math.max(n, 1) - 1, tot = !!det.total && n > 0, rt = rN + 1;
   const ws = wb.addWorksheet(det.hoja.slice(0, 31), {views:[{state:'frozen', xSplit:nombreIdx + 2, ySplit:hr, showGridLines:false}], properties:{tabColor:{argb:argb(det.id === 'abonos' ? '2E7D4F' : C.gold)}}});
   ws.pageSetup = {paperSize:9, orientation:det.vertical ? 'portrait' : 'landscape', fitToPage:true, fitToWidth:cols.length > 30 ? 2 : 1, fitToHeight:0, horizontalCentered:!(cols.length > 30),
     margins:{left:.3, right:.3, top:.45, bottom:.5, header:.2, footer:.2}, printTitlesRow:`${grupos ? 7 : hr}:${hr}`, ...(cols.length > 30 ? {printTitlesColumn:`B:${colL(nombreIdx + 1)}`} : {})};
   ws.headerFooter = {oddFooter:'&L&8' + D.meta.empresa.replace(/&/g, '&&') + ' · ' + det.titulo + ' · ' + D.meta.periodo + '&R&8Página &P de &N'};
   ws.getColumn(1).width = 2; cols.forEach((c, j) => ws.getColumn(j + 2).width = c.w);
   encabezadoX(wb, ws, {...D, meta:{...D.meta, titulo:det.titulo}}, ult, logoId);
+  // fila de grupos (encima de la tabla)
   if (grupos) { let j = 0; while (j < cols.length) { const g = cols[j].g; let k = j; while (k + 1 < cols.length && cols[k + 1].g === g) k++;
     if (k > j) ws.mergeCells(7, j + 2, 7, k + 2); const x = ws.getCell(7, j + 2); x.value = g === 'Trabajador' ? 'DATOS DEL TRABAJADOR' : g.toUpperCase();
     const [cab] = GRUPO[g] || ['3A4A63']; x.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.white)}}; x.alignment = {horizontal:'center', vertical:'middle'};
     for (let z = j; z <= k; z++) { const y = ws.getCell(7, z + 2); y.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(cab)}}; y.border = {left:z === j ? {style:'thin', color:{argb:argb(C.white)}} : undefined}; }
     j = k + 1; } ws.getRow(7).height = 20; }
+  const sinSuma = c => !esNumX(c.f) || c.t === 'N°' || c.t === 'Jornal básico' || c.t === 'Hijos', nombres = nombresTabla(cols.map(c => c.t));
+  const filas = n ? det.filas.map(f => cols.map(c => valX(c.f, c.v(f)))) : [cols.map(() => null)];
+  ws.addTable({name:'Tabla_' + det.id, ref:'B' + hr, headerRow:true, totalsRow:tot, style:{theme:'TableStyleMedium2', showRowStripes:true},
+    columns:cols.map((c, j) => ({name:nombres[j], filterButton:true, ...(!tot ? {} : !j ? {totalsRowLabel:'TOTALES (' + n + ' trabajadores)', totalsRowFunction:'none'}
+      : sinSuma(c) ? {totalsRowFunction:'none'} : {totalsRowFunction:'sum', totalsRowResult:r2(det.filas.reduce((s, f) => s + (+c.v(f) || 0), 0))})})), rows:filas});
   ws.getRow(hr).height = 32;
-  cols.forEach((c, j) => { const x = ws.getCell(hr, j + 2), [cab, suave] = GRUPO[c.g] || [C.navy, C.soft]; x.value = c.t;
+  cols.forEach((c, j) => { const x = ws.getCell(hr, j + 2), [cab, suave] = GRUPO[c.g] || [C.navy, C.soft], fmt = c.f === 'mon0' ? XF.mon0 : XF[c.f];
     x.font = {name:'Calibri', size:9.5, bold:true, color:{argb:argb(grupos ? cab : C.white)}}; x.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(grupos ? suave : C.navy)}};
-    x.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; x.border = {top:fino(), bottom:{style:'thin', color:{argb:argb(grupos ? cab : C.navy)}}, left:fino(), right:fino()}; });
-  det.filas.forEach((f, i) => { const row = ws.getRow(r1 + i); row.height = 16;
-    cols.forEach((c, j) => { const x = row.getCell(j + 2), v = c.v(f), [, suave] = GRUPO[c.g] || [];
-      x.value = c.f === 'fecha' ? (v ? new Date(v + 'T00:00:00Z') : null) : c.f === 'txt' ? (v || null) : (+v || 0);
-      x.numFmt = c.f === 'mon0' ? XF.mon0 : XF[c.f]; x.font = {name:'Calibri', size:10, bold:!!c.fuerte, color:{argb:argb(C.ink)}};
-      if (c.g === 'Neto' || (c.fuerte && suave)) x.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(suave || C.soft)}};
-      x.border = {bottom:fino('E6EAF0'), left:fino('EEF1F5'), right:fino('EEF1F5')}; if (c.f === 'txt' && !c.nombre) x.alignment = {horizontal:'center'}; }); });
-  const rN = r1 + det.filas.length - 1, rt = rN + 1;
-  if (det.total && det.filas.length) {
-    ws.getRow(rt).height = 20;
-    cols.forEach((c, j) => { const x = ws.getCell(rt, j + 2), L = colL(j + 1);
-      if (c.nombre) x.value = 'TOTALES (' + det.filas.length + ')'; else if (!['txt', 'fecha'].includes(c.f) && c.t !== 'N°' && c.t !== 'Jornal básico' && c.t !== 'Hijos')
-        x.value = {formula:`SUBTOTAL(109,${L}${r1}:${L}${rN})`, result:r2(det.filas.reduce((s, f) => s + (+c.v(f) || 0), 0))};
-      x.numFmt = c.f === 'mon0' ? XF.mon0 : XF[c.f]; x.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.white)}};
-      x.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(C.ink)}}; });
-    ws.autoFilter = {from:{row:hr, column:2}, to:{row:rN, column:ult}};
+    x.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; x.border = {top:fino(), bottom:{style:'thin', color:{argb:argb(grupos ? cab : C.navy)}}, left:fino(), right:fino()};
+    for (let i = 0; i < n; i++) { const y = ws.getCell(r1 + i, j + 2); y.numFmt = fmt; y.font = {name:'Calibri', size:10, bold:!!c.fuerte, color:{argb:argb(C.ink)}};
+      if (c.g === 'Neto' || (c.fuerte && suave && grupos)) y.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(suave || C.soft)}};
+      y.border = {left:fino('E6EAF0'), right:fino('E6EAF0')}; if (c.f === 'txt' && !c.nombre) y.alignment = {horizontal:'center'}; }
+    if (tot) { const z = ws.getCell(rt, j + 2); z.numFmt = fmt; z.font = {name:'Calibri', size:10, bold:true, color:{argb:argb(C.white)}}; z.fill = {type:'pattern', pattern:'solid', fgColor:{argb:argb(C.ink)}}; if (!j) z.alignment = {horizontal:'left'}; } });
+  for (let i = 0; i < n; i++) ws.getRow(r1 + i).height = 16;
+  if (tot) { ws.getRow(rt).height = 20;
     const nj = cols.findIndex(c => c.g === 'Neto' || (det.id === 'abonos' && c.fuerte));
     if (nj >= 0) try { ws.addConditionalFormatting({ref:`${colL(nj + 1)}${r1}:${colL(nj + 1)}${rN}`, rules:[{type:'dataBar', priority:1, cfvo:[{type:'min'}, {type:'max'}], color:{argb:'FF7FA3E8'}, gradient:true}]}); } catch (e) {}
   }
@@ -491,7 +495,7 @@ async function xlsxNativo(buf, graf, pivs, D) {
 }
 async function aExcel(D) {
   await Promise.all([script(LIB.xls), script(LIB.zip)]);
-  const wb = new window.ExcelJS.Workbook(); wb.creator = 'Kipu'; wb.created = new Date(); wb.title = D.meta.titulo;
+  const wb = new window.ExcelJS.Workbook(); wb.creator = 'Kipu'; wb.created = new Date(); wb.title = D.meta.titulo; wb.calcProperties.fullCalcOnLoad = true;
   const logoId = D.meta.logo ? wb.addImage({base64:D.meta.logo.src, extension:'png'}) : null, graf = [];
   hojaResumen(wb, D, logoId, graf);
   D.detalles.forEach(det => hojaDetalle(wb, D, det, logoId));
