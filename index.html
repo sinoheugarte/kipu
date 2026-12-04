@@ -2039,8 +2039,8 @@ const msLeer = () => { try { return JSON.parse(localStorage.getItem('kipu-ms') |
 const msGuardar = t => { try { if (t) localStorage.setItem('kipu-ms', JSON.stringify(t)); else localStorage.removeItem('kipu-ms'); } catch (e) {} };
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function msCanjear(params) {
-  const r = await fetch(MSO.auth + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({client_id:MSO.cid, scope:MSO.scope, ...params})});
-  const d = await r.json(); if (d.error) throw new Error(d.error_description || d.error);
+  const r = await msRed(MSO.auth + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({client_id:MSO.cid, scope:MSO.scope, ...params}).toString(), limite:45e3});
+  let d = {}; try { d = JSON.parse(r.texto || '{}'); } catch (e) { throw new Error('Microsoft respondió algo inesperado (' + r.status + '). Inténtalo otra vez.'); } if (d.error) throw new Error(d.error_description || d.error);
   const prev = msLeer() || {}; msGuardar({...prev, access:d.access_token, refresh:d.refresh_token || prev.refresh, exp:Date.now() + (d.expires_in || 3600) * 1000, scope:MSO.scope});
 }
 async function msLogin() {
@@ -2110,24 +2110,39 @@ async function msToken() {
   if (t && t.refresh) { try { await msCanjear({grant_type:'refresh_token', refresh_token:t.refresh}); return msLeer().access; } catch (e) {} }
   await msLogin(); return msLeer().access;
 }
-async function msG(path, opt = {}) {
-  const ab = new AbortController(), tm = setTimeout(() => ab.abort(), opt.limite || 90e3);
-  let r; try { r = await fetch(path.startsWith('http') ? path : MSO.graph + '/' + path, {...opt, signal:ab.signal, headers:{Authorization:'Bearer ' + await msToken(), ...(opt.body && typeof opt.body === 'string' ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}}); }
-  catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Outlook no respondió a tiempo. Revisa tu conexión e inténtalo otra vez.' : 'Sin conexión con Outlook. Revisa tu internet e inténtalo otra vez.'); }
-  finally { clearTimeout(tm); }
-  if (r.status === 401) { const t = msLeer(); if (t) msGuardar({...t, access:null, exp:0}); throw new Error('La sesión de Outlook venció. Inténtalo otra vez.'); }
-  if (!r.ok) { let m = r.status + ''; try { m = (await r.json()).error.message || m; } catch (e) {} throw new Error('Outlook: ' + m); }
-  const txt = await r.text(); return txt ? JSON.parse(txt) : null;   // enviar responde 202 sin contenido
-}
-// Sube datos con avance y tiempo límite (XHR: fetch no informa el progreso de subida). Devuelve el texto de la respuesta
-function msSubir(url, {method = 'PUT', headers = {}, body, token}, avance) {
-  return new Promise((ok, ko) => { const x = new XMLHttpRequest(); x.open(method, url); x.timeout = 180e3;
-    if (token) x.setRequestHeader('Authorization', 'Bearer ' + token); Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+// Pedido HTTP con avance de subida y tiempo límite. En el APK va por la red de Android (plugin Subir): en el WebView las subidas se detenían.
+// Devuelve {status, texto}; lanza un error claro si no hay conexión o se acaba el tiempo
+let RED_ID = 0;
+const b64Bytes = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+async function msRed(url, {method = 'GET', headers = {}, body, limite = 90e3}, avance) {
+  const SUB = esNativa() && window.Capacitor?.Plugins?.Subir;
+  if (SUB) {
+    const datos = body == null ? null : b64Bytes(typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(await body.arrayBuffer()));
+    const id = 'r' + (++RED_ID), oy = avance ? await SUB.addListener('avance', e => { if (e.id === id) avance(e.f); }) : null;
+    try { return await SUB.pedir({id, url, metodo:method, cabeceras:headers, datos, limite}); }
+    catch (e) { throw new Error(e && e.code === 'TIEMPO' ? 'Outlook no respondió a tiempo. Revisa tu conexión (mejor wifi) e inténtalo otra vez.' : 'Se cortó la conexión con Microsoft. Revisa tu internet e inténtalo otra vez.'); }
+    finally { if (oy) try { oy.remove(); } catch (e) {} }
+  }
+  return new Promise((ok, ko) => { const x = new XMLHttpRequest(); x.open(method, url); x.timeout = limite;
+    Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
     if (avance) x.upload.onprogress = e => { if (e.lengthComputable) avance(e.loaded / e.total); };
-    x.onload = () => x.status >= 200 && x.status < 300 ? ok(x.responseText) : ko(new Error('Outlook: ' + (((() => { try { return JSON.parse(x.responseText).error.message; } catch (e) { return ''; } })()) || x.status)));
-    x.ontimeout = () => ko(new Error('La subida a Outlook tardó demasiado. Revisa tu conexión (mejor wifi) e inténtalo otra vez.'));
-    x.onerror = () => ko(new Error('Se cortó la conexión con Outlook al subir el archivo. Inténtalo otra vez.'));
-    x.send(body); });
+    x.onload = () => ok({status:x.status, texto:x.responseText});
+    x.ontimeout = () => ko(new Error('Outlook no respondió a tiempo. Revisa tu conexión (mejor wifi) e inténtalo otra vez.'));
+    x.onerror = () => ko(new Error('Se cortó la conexión con Microsoft. Revisa tu internet e inténtalo otra vez.'));
+    x.send(body == null ? null : body); });
+}
+const msErr = r => { let m = r.status + ''; try { m = JSON.parse(r.texto).error.message || m; } catch (e) {} return new Error('Outlook: ' + m); };
+async function msG(path, opt = {}) {
+  const headers = {Authorization:'Bearer ' + await msToken(), ...(opt.body && typeof opt.body === 'string' ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})};
+  const r = await msRed(path.startsWith('http') ? path : MSO.graph + '/' + path, {method:opt.method || 'GET', headers, body:opt.body, limite:opt.limite || (opt.body && typeof opt.body !== 'string' ? 180e3 : 90e3)}, opt.avance);
+  if (r.status === 401) { const t = msLeer(); if (t) msGuardar({...t, access:null, exp:0}); throw new Error('La sesión de Outlook venció. Inténtalo otra vez.'); }
+  if (r.status < 200 || r.status >= 300) throw msErr(r);
+  return r.texto ? JSON.parse(r.texto) : null;   // enviar responde 202 sin contenido
+}
+// Subida a una dirección de carga de Microsoft (ya autorizada): sin token
+async function msSubir(url, {method = 'PUT', headers = {}, body}, avance) {
+  const r = await msRed(url, {method, headers, body, limite:180e3}, avance);
+  if (r.status < 200 || r.status >= 300) throw msErr(r); return r.texto;
 }
 // Crea el borrador en la carpeta Borradores con destinatarios, asunto, cuerpo con firma, importancia y adjuntos (los grandes, por sesión de carga)
 async function msBorrador(m, adj, avance) {
@@ -2136,7 +2151,7 @@ async function msBorrador(m, adj, avance) {
     body:{contentType:'HTML', content:cmCorreoHtml(m.cuerpo, m.firma, m.enlaces)}, toRecipients:dir(m.para), ccRecipients:dir(m.cc)})});
   for (let i = 0; i < adj.length; i++) { const a = adj[i], tipo = a.blob.type || 'application/octet-stream', pct = f => avance && avance(i + 1, adj.length, a.nombre, f); pct(0);
     if (a.blob.size < 2.8 * 1048576) { const cuerpo = JSON.stringify({'@odata.type':'#microsoft.graph.fileAttachment', name:a.nombre, contentType:tipo, contentBytes:await b64(a.blob)});
-      await msSubir(MSO.graph + `/me/messages/${msg.id}/attachments`, {method:'POST', headers:{'Content-Type':'application/json'}, body:cuerpo, token:await msToken()}, pct); }
+      await msG(`me/messages/${msg.id}/attachments`, {method:'POST', body:cuerpo, limite:180e3, avance:pct}); }
     else { const s = await msG(`me/messages/${msg.id}/attachments/createUploadSession`, {method:'POST', body:JSON.stringify({AttachmentItem:{attachmentType:'file', name:a.nombre, size:a.blob.size, contentType:tipo}})});
       const T = 3 * 1048576; for (let o = 0; o < a.blob.size; o += T) { const fin = Math.min(a.blob.size, o + T);
         await msSubir(s.uploadUrl, {headers:{'Content-Type':'application/octet-stream', 'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)}, f => pct((o + f * (fin - o)) / a.blob.size)); } } }
@@ -2147,14 +2162,14 @@ async function msBorrador(m, adj, avance) {
 const odSeg = t => encodeURIComponent(String(t || '').replace(/["*:<>?/\\|#%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Kipu');
 async function odSubir(carpeta, adj, avance) {
   const out = [];
-  for (let i = 0; i < adj.length; i++) { const a = adj[i]; avance && avance(i + 1, adj.length, a.nombre);
+  for (let i = 0; i < adj.length; i++) { const a = adj[i], pct = f => avance && avance(i + 1, adj.length, a.nombre, f); pct(0);
     const ruta = 'me/drive/root:/' + carpeta.map(odSeg).join('/') + '/' + odSeg(a.nombre) + ':';
     let item;
-    if (a.blob.size < 3.9 * 1048576) item = await msG(ruta + '/content?@microsoft.graph.conflictBehavior=replace', {method:'PUT', body:a.blob, headers:{'Content-Type':a.blob.type || 'application/octet-stream'}});
+    if (a.blob.size < 3.9 * 1048576) item = await msG(ruta + '/content?@microsoft.graph.conflictBehavior=replace', {method:'PUT', body:a.blob, headers:{'Content-Type':a.blob.type || 'application/octet-stream'}, avance:pct});
     else { const ses = await msG(ruta + '/createUploadSession', {method:'POST', body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
       const T = 10 * 327680; for (let o = 0; o < a.blob.size; o += T) { const fin = Math.min(a.blob.size, o + T);
-        const r = await fetch(ses.uploadUrl, {method:'PUT', headers:{'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)});
-        if (!r.ok) throw new Error('OneDrive: no se pudo subir ' + a.nombre + ' (' + r.status + ').'); if (fin === a.blob.size) item = await r.json(); } }
+        const tx = await msSubir(ses.uploadUrl, {headers:{'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)}, f => pct((o + f * (fin - o)) / a.blob.size));
+        if (fin === a.blob.size) item = JSON.parse(tx); } }
     const l = await msG(`me/drive/items/${item.id}/createLink`, {method:'POST', body:JSON.stringify({type:'view', scope:'anonymous'})});
     out.push({nombre:a.nombre, url:l.link.webUrl}); }
   return out;
@@ -2374,7 +2389,7 @@ async function cmAccion(act, t) {
       clearTimeout(t._tm); t._tm = setTimeout(() => { if (t.isConnected && !t.disabled) { delete t.dataset.listo; t.classList.remove('armed'); b.textContent = tx; sm.textContent = txs; } }, 6000); return; }
     clearTimeout(t._tm); delete t.dataset.listo; t.classList.remove('armed'); sm.textContent = txs; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = ''; let msg = null;
     try { b.textContent = 'Conectando con Outlook…'; MS_ACT = act; await msToken(); const cta = (msLeer() || {}).cuenta || '';
-      b.textContent = 'Preparando el correo…'; msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
+      b.textContent = 'Preparando el correo…'; msg = await msBorrador(m, A, (i, n, _, f) => { b.textContent = `Adjuntando ${i} de ${n}… ${Math.round((f || 0) * 100)} %`; });
       b.textContent = 'Enviando…'; await msG(`me/messages/${msg.id}/send`, {method:'POST'});
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Correo enviado${cta ? ' desde ' + esc(cta) : ''}</b>
         <p>A ${esc(dest.join(', '))}, con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Lo encuentras en <b>Elementos enviados</b> de tu Outlook.</p>
@@ -2420,7 +2435,7 @@ async function cmAccion(act, t) {
   if (act === 'pCmOneDrive') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
     try { b.textContent = 'Conectando con Microsoft…'; MS_ACT = act; await msToken();
       const V = cmValores(CM.alc), carpeta = ['Kipu', V.obra || 'Obra', CM.alc === 'semana' ? `Semana ${V.semana} (${V.del} a ${V.al})` : `${V.Mes} ${V.anio}`];
-      const links = await odSubir(carpeta, A, (i, n) => { b.textContent = `Subiendo ${i} de ${n}…`; });
+      const links = await odSubir(carpeta, A, (i, n, _, f) => { b.textContent = `Subiendo ${i} de ${n}… ${Math.round((f || 0) * 100)} %`; });
       const lista = links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
       if (CM.canal === 'correo') { const cuerpo = m.cuerpo + '\n\nPuede abrir o descargar los archivos desde estos enlaces:\n' + lista;
         if (cmPc()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, enlaces:links}, []); try { location.href = 'ms-outlook:'; } catch (e) {} }
@@ -3207,7 +3222,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v51';
+const VERSION_APP = 'kipu-v52';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

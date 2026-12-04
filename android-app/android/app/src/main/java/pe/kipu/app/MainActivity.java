@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PantallaPlugin.class);   // pantalla encendida durante la presentación
         registerPlugin(AbrirAppPlugin.class);   // abre Outlook instalado tras crear el borrador
+        registerPlugin(SubirPlugin.class);   // subidas a Outlook y OneDrive con la red de Android
         super.onCreate(savedInstanceState);
     }
 }
