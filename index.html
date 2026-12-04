@@ -2039,8 +2039,11 @@ const msLeer = () => { try { return JSON.parse(localStorage.getItem('kipu-ms') |
 const msGuardar = t => { try { if (t) localStorage.setItem('kipu-ms', JSON.stringify(t)); else localStorage.removeItem('kipu-ms'); } catch (e) {} };
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function msCanjear(params) {
-  const r = await msRed(MSO.auth + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({client_id:MSO.cid, scope:MSO.scope, ...params}).toString(), limite:45e3});
-  let d = {}; try { d = JSON.parse(r.texto || '{}'); } catch (e) { throw new Error('Microsoft respondió algo inesperado (' + r.status + '). Inténtalo otra vez.'); } if (d.error) throw new Error(d.error_description || d.error);
+  // por el navegador (no por la red de Android): Microsoft exige la cabecera Origin para las apps de una sola página
+  const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 45e3); let d = {};
+  try { const r = await fetch(MSO.auth + '/token', {method:'POST', signal:ab.signal, headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({client_id:MSO.cid, scope:MSO.scope, ...params})}); d = await r.json(); }
+  catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Microsoft no respondió a tiempo. Revisa tu conexión e inténtalo otra vez.' : 'Sin conexión con Microsoft. Revisa tu internet e inténtalo otra vez.'); }
+  finally { clearTimeout(tm); } if (d.error) throw new Error(d.error_description || d.error);
   const prev = msLeer() || {}; msGuardar({...prev, access:d.access_token, refresh:d.refresh_token || prev.refresh, exp:Date.now() + (d.expires_in || 3600) * 1000, scope:MSO.scope});
 }
 async function msLogin() {
@@ -3223,7 +3226,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v53';
+const VERSION_APP = 'kipu-v54';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
