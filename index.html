@@ -2315,8 +2315,9 @@ async function cmCompartirNativo(titulo, texto, adj, opc = {}) {
     for (const a of adj) files.push((await Filesystem.writeFile({path:a.nombre, data:await b64(a.blob), directory:'CACHE'})).uri);
     if (Compartir) {   // APK nuevo: pasa todos los archivos; en WhatsApp abre el chat de cada número, uno tras otro
       // WhatsApp abre su lista de contactos (se pueden marcar varios): abriendo un chat directo descartaba los archivos
-      if (opc.app === 'whatsapp' && opc.nums && opc.nums.length) toast('En WhatsApp elige ' + (opc.nums.length > 1 ? 'los contactos' : 'el contacto') + ' (+' + opc.nums.join(', +') + ') y presiona Enviar.');
-      await Compartir.compartir({archivos:files, texto, asunto:titulo, titulo, app:opc.app || null});
+      const wa = opc.app === 'whatsapp';
+      if (wa) toast('Elige ' + (opc.nums && opc.nums.length > 1 ? 'los contactos' : 'el contacto') + (opc.nums && opc.nums.length ? ' (+' + opc.nums.join(', +') + ')' : '') + ' y envía. El mensaje está copiado: pégalo en el chat.');
+      await Compartir.compartir({archivos:files, texto, asunto:titulo, titulo, app:opc.app || null, textoAparte:wa});
       return true; }
     await Share.share({title:titulo, text:texto, files, dialogTitle:titulo}); return true; }
   if (!navigator.canShare) return false;
@@ -3233,7 +3234,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v58';
+const VERSION_APP = 'kipu-v59';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

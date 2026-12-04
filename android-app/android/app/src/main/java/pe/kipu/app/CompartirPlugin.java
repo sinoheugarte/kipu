@@ -55,7 +55,13 @@ public class CompartirPlugin extends Plugin {
                 it.setClipData(cd);
                 it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
-            if (texto != null) it.putExtra(Intent.EXTRA_TEXT, texto);
+            // WhatsApp descarta los documentos si llegan junto con un texto: con archivos, el texto va al portapapeles para pegarlo
+            if (texto != null && (uris.isEmpty() || !call.getBoolean("textoAparte", false))) it.putExtra(Intent.EXTRA_TEXT, texto);
+            if (texto != null && call.getBoolean("textoAparte", false)) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Kipu", texto));
+            }
+            android.util.Log.i("KipuCompartir", "archivos=" + uris + " tipo=" + it.getType() + " app=" + app);
             if (asunto != null) it.putExtra(Intent.EXTRA_SUBJECT, asunto);
             Intent abrir = it;
             if (app != null) {
