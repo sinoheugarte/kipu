@@ -1667,13 +1667,15 @@ function calcFila(o, f, cfg, fin, ctx) {
     const faltan = Math.max(0, total - ctx.rest - conocidas), previo = +o.r5Rem > 0 ? +o.r5Rem : X.base5 * faltan;
     R.r5Sem = {periodo:total, kipu:conocidas, estimadas:+o.r5Rem > 0 ? 0 : faltan, restantes:ctx.rest};
     const proy = ctx.acum + previo + X.base5 * ctx.rest;
-    X.r5 = Math.max(0, (impuesto5(Math.max(0, proy - 7 * uit), uit) - ctx.ret - (+o.r5Ret || 0)) / ctx.rest); }
+    X.r5 = Math.max(0, (impuesto5(Math.max(0, proy - 7 * uit), uit) - ctx.ret - (+o.r5Ret || 0)) / ctx.rest);
+    R.r5Det = {acum:ctx.acum, previo, rest:ctx.rest, ret:ctx.ret + (+o.r5Ret || 0), uit}; }   // r5Det: para explicar el cálculo en la radiografía
   else X.r5 = 0;
   X.sind = dP > 0 ? +o.sind || 0 : 0; X.esv = dP > 0 ? +o.esv || 0 : 0; X.ade = +f.ade || 0; X.od = +f.od || 0;
   X.jud = +o.jud ? Math.max(0, X.bruto - X.onp - X.afp - X.conaf - X.r5 - X.tard) * P(o.jud) : 0;
   X.desc = X.onp + X.afp + X.conaf + X.r5 + X.tard + X.sind + X.jud + X.esv + X.ade + X.od;
   X.neto = X.bruto - X.desc;
   X.essalud = X.afecto * P(cfg.essalud); X.sctr = X.afecto * P((+cfg.sctrS || 0) + (+cfg.sctrP || 0));
+  R.tardH = tardH;   // horas de tardanza exactas (la radiografía las usa para rehacer el descuento)
   for (const k in X) R[k] = r2(X[k]);
   return R;
 }
@@ -2022,7 +2024,9 @@ function reportesModal(alc) {
   openModal(`<header><h2>Reportes · ${esc(per_)}</h2></header><div class="body">
     ${S.marca && S.marca.logo ? '' : '<p class="msg" style="margin-top:0">Sube el logo en Empresa → Boletas de pago para que aparezca en los reportes.</p>'}
     ${tarjeta('planilla', alc === 'mes' ? 'Consolidado de cálculos' : 'Planilla de cálculo', alc === 'mes' ? 'Acumulado del mes por trabajador: tareo, remuneraciones, descuentos, aportes, renta de 5ta y evolución por semana, con resumen, gráficos y tablas dinámicas.' : 'Tareo por día, remuneraciones, descuentos, neto y aportes de cada trabajador, con resumen por categoría, gráficos y tablas dinámicas.')}
-    ${tarjeta('abonos', 'Montos a abonar', 'Neto a depositar a cada trabajador con banco y cuenta, totales por banco y firmas.')}</div>
+    ${tarjeta('abonos', 'Montos a abonar', 'Neto a depositar a cada trabajador con banco y cuenta, totales por banco y firmas.')}
+    ${alc === 'semana' ? `<div class="rep-card"><div><b>Radiografía del cálculo</b><p class="muted">La planilla escrita con fórmulas de Excel: cómo se llegó a cada monto (jornal, D.S.O., BUC, AFP, renta de 5ta…), con la tabla de parámetros, el detalle con los números de cada trabajador y un cuadre contra el neto de Kipu.</p></div>
+    <div class="rep-fmts"><button class="btn rep-btn" data-act="pRep" data-alc="semana" data-tipo="radiografia" data-f="xlsx"><span class="rep-ext rep-xlsx">XLS</span><span><b>Excel</b><small>Fórmulas vivas</small></span></button></div></div>` : ''}</div>
     <footer><span class="muted" style="font-size:12px">Los archivos se arman en tu dispositivo con los datos de la ${alc === 'mes' ? 'planilla del mes' : 'semana'}.</span><button class="btn" data-act="close" style="margin-left:auto">Cerrar</button></footer>`);
 }
 async function generarReporte(t) {
@@ -3248,7 +3252,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v60';
+const VERSION_APP = 'kipu-v61';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

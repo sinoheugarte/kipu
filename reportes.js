@@ -803,9 +803,256 @@ fijar();window.addEventListener('resize',fijar);
 </script></body></html>`;
 }
 
+// ---------- Radiografía de la planilla semanal: el mismo cálculo de Kipu escrito como fórmulas vivas de Excel ----------
+// Hojas: Cómo leer · Parámetros (tabla FTCCP y tasas con nombre) · Radiografía (una fila por trabajador, cada concepto es una fórmula)
+// · Renta de 5ta (proyección paso a paso) · Detalle (cada concepto con sus números). La columna Diferencia compara con el neto de Kipu.
+const RX_AZUL = '1D4ED8';   // datos que vienen del tareo, de la ficha o de la configuración (se pueden cambiar y todo se recalcula)
+const rxFont = (o = {}) => ({name:'Calibri', size:10, color:{argb:argb(o.c || C.ink)}, bold:!!o.b, italic:!!o.i});
+const rxFill = h => ({type:'pattern', pattern:'solid', fgColor:{argb:argb(h)}});
+function rxParametros(wb, D, cfg, mesFin) {
+  const ws = wb.addWorksheet('Parámetros', {views:[{showGridLines:false}], properties:{tabColor:{argb:argb(C.gold)}}});
+  ws.getColumn(1).width = 2; ws.getColumn(2).width = 70; ws.getColumn(3).width = 14; ws.getColumn(4).width = 18; ws.getColumn(5).width = 66;
+  encabezadoX(wb, ws, {...D, meta:{...D.meta, titulo:'Parámetros del cálculo'}}, 5, null);
+  const P = x => (+x || 0) / 100;
+  const cab = (r, ts) => ts.forEach((t, j) => { const x = ws.getCell(r, 2 + j); x.value = t; x.font = rxFont({b:1, c:C.white}); x.fill = rxFill(C.navy); });
+  const tit = (r, t) => { const x = ws.getCell(r, 2); x.value = t; x.font = {name:'Calibri', size:12, bold:true, color:{argb:argb(C.ink)}}; };
+  const dato = (x, v, f) => { x.value = v; x.numFmt = f; x.font = rxFont({b:1, c:RX_AZUL}); };
+  let r = 7; tit(r, 'Tasas y montos'); r++; cab(r, ['Parámetro', 'Valor', 'Nombre en fórmulas', 'De dónde sale']); r++;
+  const esc = [
+    ['Umbral: un día cuenta como trabajado con más de (horas)', +cfg.umbral || 2, 'Umbral', '0.0', 'Configuración de la planilla en Kipu'],
+    ['Movilidad acumulada por día', +cfg.mov || 0, 'Movilidad', XF.mon0, 'Convenio FTCCP–CAPECO: por día efectivamente laborado'],
+    ['Recargo por trabajo en domingo', P(cfg.recDom), 'RecDom', '0%', 'Sobre la hora simple trabajada en domingo'],
+    ['ONP', P(cfg.onp), 'PctONP', '0.00%', 'D.L. 19990 (Sistema Nacional de Pensiones)'],
+    ['CONAFOVICER', P(cfg.conaf), 'PctCONAF', '0.00%', cfg.conafBase === 'planilla' ? 'Sobre jornal + DSO + horas extras + domingo + vacaciones' : 'Sobre jornal básico + DSO (criterio FTCCP)'],
+    ['CONAFOVICER sobre toda la remuneración (1 = sí, 0 = solo jornal + DSO)', cfg.conafBase === 'planilla' ? 1 : 0, 'ConafPlanilla', '0', 'Configuración de la planilla en Kipu'],
+    ['EsSalud (aporte del empleador)', P(cfg.essalud), 'PctEsSalud', '0.00%', 'Ley 26790'],
+    ['SCTR salud + pensión (aporte del empleador)', P((+cfg.sctrS || 0) + (+cfg.sctrP || 0)), 'PctSCTR', '0.00%', 'Póliza de la obra'],
+    ['Indemnización por tiempo de servicios', P(cfg.indem), 'PctIndem', '0.00%', 'Del jornal por día pagado y de las horas extras'],
+    ['Vacaciones', P(cfg.vac), 'PctVac', '0.00%', 'Del jornal por día pagado'],
+    ['Bonificación extraordinaria (sobre la gratificación)', P(cfg.bonExtra), 'PctBonExtra', '0.00%', 'Ley 30334'],
+    ['Pagar beneficios cada semana (1 = sí, 0 = no)', cfg.benef ? 1 : 0, 'Beneficios', '0', 'Indemnización, vacaciones, gratificación y asignación escolar'],
+    ['Meses del semestre de la gratificación', mesFin <= 7 ? 7 : 5, 'MesesGrat', '0', mesFin <= 7 ? 'Fiestas Patrias: 40 jornales repartidos de enero a julio (7 meses)' : 'Navidad: 40 jornales repartidos de agosto a diciembre (5 meses)'],
+    ['Pagar asignación familiar (1 = sí, 0 = no)', cfg.asigFam ? 1 : 0, 'AsigFamSi', '0', 'Ley 25129'],
+    ['Asignación familiar mensual', +cfg.asigFamMonto || 0, 'AsigFamMonto', XF.mon0, '10% de la remuneración mínima vital'],
+    ['UIT del año', +cfg.uit || 5500, 'UIT', XF.mon0, 'Para la renta de 5ta categoría']];
+  esc.forEach(([t, v, n, f, d]) => { ws.getCell(r, 2).value = t; dato(ws.getCell(r, 3), v, f);
+    ws.getCell(r, 4).value = n; ws.getCell(r, 4).font = {name:'Consolas', size:10, color:{argb:argb(C.slate)}};
+    ws.getCell(r, 5).value = d; ws.getCell(r, 5).font = rxFont({c:C.slate});
+    wb.definedNames.add(`'Parámetros'!$C$${r}`, n); r++; });
+  r++; tit(r, 'Tabla salarial ' + (cfg.norma || '')); r++; cab(r, ['Categoría (nombre: TablaCat)', 'Jornal diario', 'BUC']); r++;
+  const c0 = r; Object.entries(cfg.cat).forEach(([k, v]) => { ws.getCell(r, 2).value = k; dato(ws.getCell(r, 3), +v.jb, XF.mon0); dato(ws.getCell(r, 4), P(v.buc), '0%'); r++; });
+  wb.definedNames.add(`'Parámetros'!$B$${c0}:$D$${r - 1}`, 'TablaCat');
+  r++; tit(r, 'Bonificación por alta especialización (BAE)'); r++; cab(r, ['Especialidad (nombre: TablaBAE)', '% del jornal', '', 'Descripción']); r++;
+  const b0 = r; Object.entries(cfg.bae).forEach(([k, v]) => { ws.getCell(r, 2).value = k; dato(ws.getCell(r, 3), P(v), '0%'); ws.getCell(r, 5).value = ESPEC[k] || ''; r++; });
+  wb.definedNames.add(`'Parámetros'!$B$${b0}:$C$${Math.max(b0, r - 1)}`, 'TablaBAE');
+  r++; tit(r, 'AFP: aporte, prima de seguro y comisión'); r++; cab(r, ['AFP (nombre: TablaAFP)', 'Aporte', 'Prima', 'Comisión (flujo)']); r++;
+  const a0 = r; Object.entries(cfg.afp).forEach(([k, v]) => { ws.getCell(r, 2).value = k; [v.ap, v.pr, v.co].forEach((p, j) => dato(ws.getCell(r, 3 + j), P(p), '0.00%')); r++; });
+  wb.definedNames.add(`'Parámetros'!$B$${a0}:$E$${Math.max(a0, r - 1)}`, 'TablaAFP');
+  ws.getCell(r + 1, 2).value = 'Los valores en azul se pueden cambiar: todas las hojas se recalculan solas.'; ws.getCell(r + 1, 2).font = rxFont({i:1, c:C.slate});
+}
+// Columnas de la radiografía. in: dato (azul) · fx: fórmula con {clave} = celda de la misma fila · d: la fórmula en palabras
+const RX_COLS = [
+  {k:'n', t:'N°', g:'Trabajador', w:5, f:'int', in:x => x.n},
+  {k:'nom', t:'Trabajador', g:'Trabajador', w:30, f:'txt', in:x => x.o.nombres || ''},
+  {k:'dni', t:'DNI', g:'Trabajador', w:10, f:'txt', in:x => x.o.dni || ''},
+  {k:'cat', t:'Categoría', g:'Trabajador', w:11, f:'txt', in:x => x.o.cat || 'OPERARIO'},
+  {k:'esp', t:'Especialidad (BAE)', g:'Trabajador', w:11, f:'txt', in:x => x.o.esp || ''},
+  {k:'reg', t:'Régimen', g:'Trabajador', w:11, f:'txt', in:x => x.o.reg || 'ONP'},
+  {k:'com', t:'Comisión AFP', g:'Trabajador', w:9, f:'txt', in:x => x.R.com || x.o.com || 'MIXTA'},
+  {k:'hij', t:'Hijos', g:'Trabajador', w:6, f:'int', in:x => +x.R.hijos || 0},
+  ...['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((dd, i) => ({k:'h' + i, t:dd, g:'Tareo (horas)', w:6, f:'h', in:x => +x.h[i] || 0})),
+  {k:'med', t:'Desc. médico (días)', g:'Asistencia', w:8, f:'n', in:x => +x.R.med || 0},
+  {k:'fer', t:'Feriados (días)', g:'Asistencia', w:8, f:'n', in:x => +x.R.fer || 0},
+  {k:'lic', t:'Lic. sindical (días)', g:'Asistencia', w:8, f:'n', in:x => +x.R.lic || 0},
+  {k:'rei', t:'Reintegros (días)', g:'Asistencia', w:8, f:'n', in:x => +x.R.rei || 0},
+  {k:'h60', t:'H. extra 60%', g:'Asistencia', w:7, f:'h', in:x => +x.R.h60 || 0},
+  {k:'h100', t:'H. extra 100%', g:'Asistencia', w:7, f:'h', in:x => +x.R.h100 || 0},
+  {k:'tardH', t:'Tardanza (horas)', g:'Asistencia', w:8, f:'h', in:x => x.R.tardH != null ? +x.R.tardH : (+x.R.tardMin || 0) / 60},
+  {k:'jbDia', t:'Jornal diario', g:'Días y jornal', w:9, f:'mon', fx:'VLOOKUP({cat},TablaCat,2,FALSE)', d:'Jornal de la categoría en la tabla FTCCP'},
+  {k:'hora', t:'Hora simple', g:'Días y jornal', w:8, f:'mon', fx:'{jbDia}/8', d:'Jornal diario ÷ 8'},
+  {k:'dt', t:'Días trabajados', g:'Días y jornal', w:8, f:'n', fx:'COUNTIF({h0}:{h5},">"&Umbral)', d:'Días de lun. a sáb. con más horas que el umbral'},
+  {k:'domH', t:'Horas domingo', g:'Días y jornal', w:8, f:'h', fx:'IF({h6}>Umbral,{h6},0)', d:'Horas del domingo si superan el umbral'},
+  {k:'dP', t:'Días pagados', g:'Días y jornal', w:8, f:'n', fx:'MIN(7,{dt}+{med}+{fer}+{lic}+{rei})', d:'Trabajados + desc. médico + feriados + lic. sindical + reintegros (máx. 7)'},
+  {k:'dE', t:'Días DSO y BUC', g:'Días y jornal', w:8, f:'n', fx:'MAX(0,{dP}-{med})', d:'Días pagados − descanso médico'},
+  {k:'dM', t:'Días movilidad', g:'Días y jornal', w:8, f:'n', fx:'MAX(0,{dP}-{med}-{fer}-{lic})', d:'Días pagados − desc. médico − feriados − lic. sindical'},
+  {k:'dA', t:'Días asig. escolar', g:'Días y jornal', w:8, f:'n', fx:'MAX(0,{dP}-{med}-{fer})', d:'Días pagados − desc. médico − feriados'},
+  {k:'jb', t:'Jornal básico', g:'Remuneraciones', w:10, f:'mon', fx:'{jbDia}*{dP}', d:'Jornal diario × días pagados'},
+  {k:'dso', t:'D.S.O.', g:'Remuneraciones', w:9, f:'mon', fx:'{jbDia}/6*{dE}', d:'Jornal diario ÷ 6 × días DSO'},
+  {k:'buc', t:'BUC', g:'Remuneraciones', w:9, f:'mon', fx:'{jbDia}*VLOOKUP({cat},TablaCat,3,FALSE)*{dE}', d:'Jornal diario × % BUC de la categoría × días DSO'},
+  {k:'bae', t:'BAE', g:'Remuneraciones', w:8, f:'mon', fx:'IFERROR({jbDia}*VLOOKUP({esp},TablaBAE,2,FALSE),0)*{dE}', d:'Jornal diario × % de la especialidad × días DSO'},
+  {k:'he', t:'Horas extras', g:'Remuneraciones', w:9, f:'mon', fx:'{hora}*1.6*{h60}+{hora}*2*{h100}', d:'Hora × 1.60 × h. al 60% + hora × 2 × h. al 100%'},
+  {k:'dom', t:'Trabajo domingo', g:'Remuneraciones', w:9, f:'mon', fx:'{hora}*{domH}*(1+RecDom)', d:'Hora simple × horas de domingo × (1 + recargo)'},
+  {k:'mov', t:'Movilidad', g:'Remuneraciones', w:9, f:'mon', fx:'Movilidad*{dM}', d:'Movilidad diaria × días movilidad (no es remuneración)'},
+  {k:'oi', t:'Otros ingresos', g:'Remuneraciones', w:9, f:'mon', in:x => +x.R.oi || 0},
+  {k:'asigFam', t:'Asig. familiar', g:'Remuneraciones', w:9, f:'mon', fx:'IF(AND(AsigFamSi=1,{hij}>0,{dP}>0),AsigFamMonto*7/30*MIN(1,{dP}/6),0)', d:'Monto mensual × 7/30 × proporción de la semana'},
+  {k:'indem', t:'Indemnización', g:'Beneficios sociales', w:10, f:'mon', fx:'{jbDia}*PctIndem*{dP}+{hora}*PctIndem*({h60}+{h100})', d:'% indemn. × jornal × días + % indemn. × hora × horas extras'},
+  {k:'vac', t:'Vacaciones', g:'Beneficios sociales', w:9, f:'mon', fx:'{jbDia}*PctVac*{dP}', d:'% vacaciones × jornal × días pagados'},
+  {k:'grat', t:'Gratificación', g:'Beneficios sociales', w:10, f:'mon', fx:'IF({dP}>0,{jbDia}*40/MesesGrat/30*({dP}+1),0)', d:'40 jornales ÷ meses del semestre ÷ 30 × (días pagados + 1)'},
+  {k:'bext', t:'Bonif. extra. Ley 30334', g:'Beneficios sociales', w:9, f:'mon', fx:'{grat}*PctBonExtra', d:'% bonif. × gratificación'},
+  {k:'asig', t:'Asig. escolar', g:'Beneficios sociales', w:9, f:'mon', fx:'IF({hij}>0,{jbDia}/12*{dA}*{hij},0)', d:'Jornal ÷ 12 × días × hijos (30 jornales al año por hijo)'},
+  {k:'rem', t:'Remuneración', g:'Totales', w:10, f:'mon', fx:'{jb}+{dso}+{buc}+{bae}+{he}+{dom}', d:'Jornal + DSO + BUC + BAE + horas extras + domingo'},
+  {k:'ben', t:'Beneficios pagados', g:'Totales', w:10, f:'mon', fx:'IF(Beneficios=1,{indem}+{vac}+{grat}+{bext}+{asig},0)', d:'Indemn. + vacaciones + gratif. + bonif. extra + asig. escolar'},
+  {k:'bruto', t:'Total bruto', g:'Totales', w:11, f:'mon', fuerte:1, fx:'{rem}+{mov}+{oi}+{asigFam}+{ben}', d:'Remuneración + movilidad + otros ingresos + asig. familiar + beneficios'},
+  {k:'tard', t:'Tardanzas', g:'Totales', w:9, f:'mon', fx:'{hora}*{tardH}', d:'Hora simple × horas de tardanza'},
+  {k:'afecto', t:'Rem. afecta', g:'Totales', w:10, f:'mon', fx:'MAX(0,{rem}+{asigFam}+IF(Beneficios=1,{vac},0)-{tard})', d:'Remuneración + asig. familiar + vacaciones − tardanzas (base de ONP, AFP y EsSalud)'},
+  {k:'onp', t:'ONP', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({reg}="ONP",{afecto}*PctONP,0)', d:'% ONP × remuneración afecta'},
+  {k:'afpAp', t:'AFP aporte', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({reg}="ONP",0,ROUND({afecto}*IFERROR(VLOOKUP({reg},TablaAFP,2,FALSE),0.1),2))', d:'Aporte obligatorio × rem. afecta, redondeado'},
+  {k:'afpPr', t:'AFP prima', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({reg}="ONP",0,ROUND({afecto}*IFERROR(VLOOKUP({reg},TablaAFP,3,FALSE),0),2))', d:'Prima de seguro × rem. afecta, redondeada'},
+  {k:'afpCo', t:'AFP comisión', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF(AND({reg}<>"ONP",{com}="FLUJO"),{afecto}*IFERROR(VLOOKUP({reg},TablaAFP,4,FALSE),0),0)', d:'Solo con comisión sobre la remuneración (flujo)'},
+  {k:'conaf', t:'CONAFOVICER', g:'Descuentos y retenciones', w:9, f:'mon', fx:'MAX(0,IF(ConafPlanilla=1,{jb}+{dso}+{he}+{dom}+IF(Beneficios=1,{vac},0),{jb}+{dso})-{tard})*PctCONAF', d:'% CONAFOVICER × (jornal + DSO − tardanzas)'},
+  {k:'base5', t:'Base renta 5ta', g:'Descuentos y retenciones', w:10, f:'mon', fx:'MAX(0,{bruto}-{mov}-IF(Beneficios=1,{indem},0)-{tard})', d:'Bruto − movilidad − indemnización − tardanzas'},
+  {k:'r5', t:'Renta 5ta', g:'Descuentos y retenciones', w:9, f:'mon', d:'Viene de la hoja Renta de 5ta (en azul: monto puesto a mano)'},
+  {k:'sindIn', t:'Cuota sindical (ficha)', g:'Descuentos y retenciones', w:9, f:'mon', in:x => +x.o.sind || 0},
+  {k:'sind', t:'Cuota sindical', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({dP}>0,{sindIn},0)', d:'Cuota de la ficha, solo si hubo días pagados'},
+  {k:'judPct', t:'Ret. judicial %', g:'Descuentos y retenciones', w:8, f:'pct', in:x => (+x.o.jud || 0) / 100},
+  {k:'jud', t:'Ret. judicial', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({judPct}>0,MAX(0,{bruto}-{onp}-{afpAp}-{afpPr}-{afpCo}-{conaf}-{r5}-{tard})*{judPct},0)', d:'% judicial × (bruto − ONP/AFP − CONAFOVICER − renta − tardanzas)'},
+  {k:'esvIn', t:'EsSalud+Vida (ficha)', g:'Descuentos y retenciones', w:9, f:'mon', in:x => +x.o.esv || 0},
+  {k:'esv', t:'EsSalud+Vida', g:'Descuentos y retenciones', w:9, f:'mon', fx:'IF({dP}>0,{esvIn},0)', d:'Monto de la ficha, solo si hubo días pagados'},
+  {k:'ade', t:'Adelantos', g:'Descuentos y retenciones', w:9, f:'mon', in:x => +x.R.ade || 0},
+  {k:'od', t:'Otros desc.', g:'Descuentos y retenciones', w:9, f:'mon', in:x => +x.R.od || 0},
+  {k:'desc', t:'Total descuentos', g:'Descuentos y retenciones', w:10, f:'mon', fuerte:1, fx:'{onp}+{afpAp}+{afpPr}+{afpCo}+{conaf}+{r5}+{tard}+{sind}+{jud}+{esv}+{ade}+{od}', d:'Suma de los descuentos y retenciones'},
+  {k:'neto', t:'NETO A PAGAR', g:'Neto', w:11, f:'mon', fuerte:1, fx:'ROUND({bruto}-{desc},2)', d:'Total bruto − total descuentos, redondeado al céntimo'},
+  {k:'essalud', t:'EsSalud', g:'Aportes del empleador', w:9, f:'mon', fx:'{afecto}*PctEsSalud', d:'% EsSalud × remuneración afecta (lo paga la empresa)'},
+  {k:'sctr', t:'SCTR', g:'Aportes del empleador', w:9, f:'mon', fx:'{afecto}*PctSCTR', d:'Tasa SCTR × remuneración afecta (lo paga la empresa)'},
+  {k:'netoK', t:'Neto en Kipu', g:'Cuadre', w:10, f:'mon', in:x => +x.R.neto || 0},
+  {k:'cuadre', t:'Diferencia', g:'Cuadre', w:9, f:'mon', fuerte:1, fx:'{neto}-{netoK}', d:'Neto de esta hoja − neto de Kipu (debe ser 0.00)'}];
+const RX_GRUPO = {...GRUPO, 'Días y jornal':['8A6D0B', 'FBF6E3'], 'Beneficios sociales':['2A7F8F', 'E6F4F6'], 'Totales':['16213E', 'EEF1F6'], 'Cuadre':['5B6675', 'F1F3F6']};
+async function aRadiografia() {
+  await script(LIB.xls);
+  const D = armar('semana', 'planilla'), w = S.semanas[S.semSel], cfg = cfgP(), mesFin = +w.fin.slice(5, 7);
+  const filas = filasSemana(w).filter(x => x.R.bruto > 0).map((x, i) => ({...x, n:i + 1}));
+  const conR5 = filas.filter(x => !x.R.r5Manual && x.R.r5Det);
+  const wb = new window.ExcelJS.Workbook(); wb.creator = 'Kipu'; wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
+  const M = t => ({...D, meta:{...D.meta, titulo:t, logo:null}});
+  // Cómo leer
+  const L = wb.addWorksheet('Cómo leer', {views:[{showGridLines:false}], properties:{tabColor:{argb:argb(C.navy)}}});
+  L.getColumn(1).width = 2; L.getColumn(2).width = 120;
+  encabezadoX(wb, L, M('Radiografía del cálculo'), 2, null);
+  [['Qué es este archivo', 1], ['Es la planilla de la ' + D.meta.periodo.toLowerCase() + ' escrita con fórmulas de Excel. Cada importe (jornal, D.S.O., BUC, AFP, renta…) se calcula aquí mismo: haz clic en una celda para ver su fórmula en la barra de fórmulas.'],
+   ['Cómo está organizado', 1],
+   ['• Parámetros: la tabla salarial y las tasas (ONP, AFP, CONAFOVICER, EsSalud…). Cada valor tiene un nombre (Umbral, Movilidad, PctONP…) que usan las fórmulas.'],
+   ['• Radiografía: una fila por trabajador. Debajo de cada título está la fórmula explicada en palabras.'],
+   ['• Renta de 5ta: la proyección anual y la retención de esta semana, paso a paso.'],
+   ['• Detalle: cada trabajador por separado, con cada concepto escrito con sus números (por ejemplo, 89.30 ÷ 6 × 6).'],
+   ['Colores', 1], ['• Azul: datos que vienen del tareo, de la ficha del trabajador o de la configuración. Puedes cambiarlos y todo se recalcula.'], ['• Negro: fórmulas.'],
+   ['Cuadre', 1], ['La última columna de la hoja Radiografía resta el neto calculado aquí y el neto de Kipu. Si toda la columna está en 0.00 (guion), este archivo explica exactamente cómo se llegó a los montos a pagar.'],
+   ['Redondeo', 1], ['Como en la tabla FTCCP, cada concepto se muestra con 2 decimales pero se suma con su valor exacto; el aporte y la prima de AFP sí se redondean antes de sumarse.'],
+   ['Norma', 1], [(cfg.norma || 'Régimen de construcción civil') + '. Criterios de la planilla de obra configurados en Kipu.']]
+    .forEach(([t, h], i) => { const c = L.getCell(7 + i, 2); c.value = t; c.alignment = {wrapText:true, vertical:'top'};
+      c.font = h ? {name:'Calibri', size:12, bold:true, color:{argb:argb(C.navy)}} : {name:'Calibri', size:11, color:{argb:argb(C.ink)}}; if (!h) L.getRow(7 + i).height = 30; });
+  rxParametros(wb, D, cfg, mesFin);
+  // Radiografía
+  const ws = wb.addWorksheet('Radiografía', {views:[{state:'frozen', xSplit:3, ySplit:9, showGridLines:false}], properties:{tabColor:{argb:argb(C.gold)}}});
+  ws.getColumn(1).width = 2; const col = {}; RX_COLS.forEach((c, j) => { col[c.k] = colL(j + 1); ws.getColumn(j + 2).width = c.k.startsWith('h') && c.g === 'Tareo (horas)' || c.k === 'n' || c.k === 'hij' ? c.w : Math.max(10, c.w); });
+  const r1 = 10, rN = r1 + filas.length - 1, rT = rN + 1, fila = x => r1 + x.n - 1;
+  encabezadoX(wb, ws, M('Radiografía del cálculo'), 14, null);
+  ws.pageSetup = {paperSize:9, orientation:'landscape', fitToPage:true, fitToWidth:3, fitToHeight:0};
+  let j = 0; while (j < RX_COLS.length) { const g = RX_COLS[j].g; let k = j; while (k + 1 < RX_COLS.length && RX_COLS[k + 1].g === g) k++;
+    if (k > j) ws.mergeCells(7, j + 2, 7, k + 2); const x = ws.getCell(7, j + 2); x.value = g.toUpperCase(); const [cab] = RX_GRUPO[g] || [C.navy];
+    x.font = rxFont({b:1, c:C.white}); x.alignment = {horizontal:'center', vertical:'middle'};
+    for (let z = j; z <= k; z++) ws.getCell(7, z + 2).fill = rxFill(cab); j = k + 1; }
+  RX_COLS.forEach((c, j) => { const [cab, suave] = RX_GRUPO[c.g] || [C.navy, C.soft];
+    const h = ws.getCell(8, j + 2); h.value = c.t; h.font = {name:'Calibri', size:9.5, bold:true, color:{argb:argb(cab)}}; h.fill = rxFill(suave);
+    h.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; h.border = {left:fino(), right:fino(), bottom:fino(cab)};
+    const d = ws.getCell(9, j + 2); d.value = c.in ? 'Dato' : c.d || ''; d.font = {name:'Calibri', size:8, italic:true, color:{argb:argb(c.in ? RX_AZUL : C.slate)}};
+    d.alignment = {horizontal:'center', vertical:'top', wrapText:true}; d.border = {left:fino(), right:fino(), bottom:fino()}; });
+  ws.getRow(7).height = 18; ws.getRow(8).height = 42; ws.getRow(9).height = 96;
+  const fx = (t, r) => t.replace(/\{(\w+)\}/g, (_, k) => col[k] + r);
+  filas.forEach(x => { const r = fila(x), k5 = conR5.indexOf(x);
+    RX_COLS.forEach((c, j) => { const cell = ws.getCell(r, j + 2), [, suave] = RX_GRUPO[c.g] || [];
+      if (c.k === 'r5') { if (k5 >= 0) { cell.value = {formula:`'Renta de 5ta'!N${8 + k5}`}; cell.font = rxFont(); } else { cell.value = +x.R.r5 || 0; cell.font = rxFont({c:RX_AZUL}); } }
+      else if (c.in) { const v = c.in(x); cell.value = c.f === 'txt' ? (v === '' ? null : String(v)) : v; cell.font = rxFont({c:RX_AZUL}); }
+      else { cell.value = {formula:fx(c.fx, r)}; cell.font = rxFont({b:c.fuerte}); }
+      cell.numFmt = c.f === 'pct' ? '0.0%;-0.0%;"-"' : XF[c.f]; if (c.fuerte) cell.fill = rxFill(suave || C.soft);
+      cell.border = {left:fino('E6EAF0'), right:fino('E6EAF0'), bottom:fino('EEF1F5')}; }); });
+  RX_COLS.forEach((c, j) => { const z = ws.getCell(rT, j + 2); z.fill = rxFill(C.ink); z.font = rxFont({b:1, c:C.white});
+    if (c.k === 'nom') z.value = 'TOTALES (' + filas.length + ' trabajadores)';
+    else if (c.f === 'mon' && filas.length) { z.value = {formula:`SUM(${col[c.k]}${r1}:${col[c.k]}${rN})`}; z.numFmt = XF.mon; } });
+  ws.getRow(rT).height = 20;
+  if (filas.length) ws.addConditionalFormatting({ref:`${col.cuadre}${r1}:${col.cuadre}${rN}`, rules:[{type:'cellIs', operator:'notBetween', formulae:['-0.005', '0.005'], priority:1,
+    style:{fill:{type:'pattern', pattern:'solid', bgColor:{argb:'FFFBE0E0'}}, font:{color:{argb:'FFB42318'}, bold:true}}}]});
+  // Renta de 5ta
+  const R5 = wb.addWorksheet('Renta de 5ta', {views:[{state:'frozen', xSplit:3, ySplit:7, showGridLines:false}], properties:{tabColor:{argb:argb('A23B3B')}}});
+  const r5c = [['N°', 5], ['Trabajador', 30], ['Base de la semana', 11], ['Acumulado en Kipu', 12], ['Semanas sin registro', 10], ['Remuneración previa declarada', 12], ['Remuneración previa', 12],
+    ['Semanas que faltan (con esta)', 10], ['Proyección anual', 12], ['Renta neta (− 7 UIT)', 12], ['Impuesto anual', 11], ['Ya retenido', 11], ['Retención de esta semana', 11]];
+  R5.getColumn(1).width = 2;
+  encabezadoX(wb, R5, M('Renta de 5ta categoría'), 14, null);
+  r5c.forEach(([t, wd], j) => { R5.getColumn(j + 2).width = wd; const h = R5.getCell(7, j + 2); h.value = t; h.font = {name:'Calibri', size:9.5, bold:true, color:{argb:argb(C.white)}};
+    h.fill = rxFill('A23B3B'); h.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; });
+  R5.getRow(7).height = 42;
+  conR5.forEach((x, i) => { const r = 8 + i, dd = x.R.r5Det, S5 = x.R.r5Sem || {}, f = t => ({formula:t});
+    const vals = [x.n, x.o.nombres || '', f(`'Radiografía'!${col.base5}${fila(x)}`), +dd.acum || 0, +S5.estimadas || 0, +x.o.r5Rem || 0,
+      f(`IF(G${r}>0,G${r},D${r}*F${r})`), +dd.rest || 1, f(`E${r}+H${r}+D${r}*I${r}`), f(`MAX(0,J${r}-7*UIT)`),
+      f(`0.08*MIN(K${r},5*UIT)+0.14*MAX(0,MIN(K${r},20*UIT)-5*UIT)+0.17*MAX(0,MIN(K${r},35*UIT)-20*UIT)+0.2*MAX(0,MIN(K${r},45*UIT)-35*UIT)+0.3*MAX(0,K${r}-45*UIT)`),
+      +dd.ret || 0, f(`MAX(0,(L${r}-M${r})/I${r})`)];
+    vals.forEach((v, j) => { const c = R5.getCell(r, j + 2); c.value = v; c.numFmt = j === 1 ? '@' : [0, 3, 6].includes(j) ? XF.int : XF.mon;
+      c.font = rxFont({b:j === 12, c:v && typeof v === 'object' || j < 2 ? C.ink : RX_AZUL}); c.border = {bottom:fino('EEF1F5')}; }); });
+  const nr = 9 + conR5.length;
+  [['Cómo se calcula', 1], ['1. Proyección anual = acumulado en Kipu (desde el ingreso o el 1 de enero) + remuneración previa (semanas sin registro × base de esta semana, o lo declarado en la ficha) + base de esta semana × semanas que faltan.'],
+   ['2. Renta neta = proyección − 7 UIT.'], ['3. Impuesto anual por tramos: 8% hasta 5 UIT, 14% hasta 20 UIT, 17% hasta 35 UIT, 20% hasta 45 UIT y 30% sobre el exceso (art. 53 de la Ley del Impuesto a la Renta).'],
+   ['4. Retención de la semana = (impuesto anual − lo ya retenido) ÷ semanas que faltan. Si da negativo, no se retiene.'],
+   [conR5.length < filas.length ? 'Los trabajadores que no aparecen aquí tienen la renta puesta a mano en el tareo, están en una semana cerrada o no tienen renta automática: su monto está en azul en la hoja Radiografía.' : '']]
+    .forEach(([t, h], i) => { const c = R5.getCell(nr + i, 2); c.value = t; c.font = h ? {name:'Calibri', size:12, bold:true, color:{argb:argb(C.ink)}} : rxFont({c:C.slate}); });
+  // Detalle por trabajador
+  const DT = wb.addWorksheet('Detalle', {views:[{showGridLines:false}], properties:{tabColor:{argb:argb('2E7D4F')}}});
+  DT.getColumn(1).width = 2; DT.getColumn(2).width = 24; DT.getColumn(3).width = 58; DT.getColumn(4).width = 46; DT.getColumn(5).width = 13;
+  encabezadoX(wb, DT, M('Detalle del cálculo por trabajador'), 5, null);
+  const n2 = v => nf2(+v || 0), nn = v => nfN.format(+v || 0), pc = v => nfN.format(+v || 0) + '%';
+  let rr = 7;
+  filas.forEach(x => { const R = x.R, o = x.o, rw = fila(x), ref = k => ({formula:`'Radiografía'!${col[k]}${rw}`}), jb = +R.jbDia || 0, hora = jb / 8;
+    const t = DT.getCell(rr, 2); DT.mergeCells(rr, 2, rr, 5);
+    t.value = `${x.n}. ${o.nombres || ''}  ·  ${CATS[o.cat] || o.cat || ''}  ·  ${regTxt(o)}${R.hijos ? '  ·  ' + R.hijos + ' hijo' + (R.hijos === 1 ? '' : 's') : ''}`;
+    t.font = {name:'Calibri', size:11.5, bold:true, color:{argb:argb(C.white)}}; t.fill = rxFill(C.navy); DT.getRow(rr).height = 20; rr++;
+    ['Concepto', 'Cómo se calcula', 'Con los números', 'Monto'].forEach((h, j) => { const c = DT.getCell(rr, 2 + j); c.value = h; c.font = {name:'Calibri', size:9.5, bold:true, color:{argb:argb(C.navy)}}; c.fill = rxFill('EEF2FB'); }); rr++;
+    const dE = Math.max(0, R.dias - R.med), dM = Math.max(0, R.dias - R.med - R.fer - R.lic), dA = Math.max(0, R.dias - R.med - R.fer), afp = cfg.afp[o.reg] || {};
+    const lin = [
+      ['Días pagados', 'Trabajados + desc. médico + feriados + lic. sindical + reintegros (máx. 7)', `${nn(R.dt)} + ${nn(R.med)} + ${nn(R.fer)} + ${nn(R.lic)} + ${nn(R.rei)} = ${nn(R.dias)} días`, ref('dP'), 'n'],
+      ['Jornal básico', 'Jornal diario × días pagados', `${n2(jb)} × ${nn(R.dias)}`, ref('jb')],
+      ['D.S.O.', 'Jornal diario ÷ 6 × días (sin descanso médico)', `${n2(jb)} ÷ 6 × ${nn(dE)}`, ref('dso')],
+      ['BUC', 'Jornal diario × % BUC × días (sin descanso médico)', `${n2(jb)} × ${pc((cfg.cat[o.cat] || {}).buc)} × ${nn(dE)}`, ref('buc')],
+      R.bae ? ['BAE', 'Jornal diario × % de la especialidad × días', `${n2(jb)} × ${pc(cfg.bae[o.esp])} × ${nn(dE)}`, ref('bae')] : null,
+      R.he ? ['Horas extras', 'Hora × 1.60 × h. al 60% + hora × 2 × h. al 100%', `${n2(hora)} × 1.6 × ${nn(R.h60)} + ${n2(hora)} × 2 × ${nn(R.h100)}`, ref('he')] : null,
+      R.dom ? ['Trabajo en domingo', 'Hora simple × horas × (1 + recargo)', `${n2(hora)} × ${nn(R.domH)} × ${nn(1 + (+cfg.recDom || 0) / 100)}`, ref('dom')] : null,
+      ['Movilidad', 'Movilidad diaria × días (sin desc. médico, feriados ni licencia)', `${n2(cfg.mov)} × ${nn(dM)}`, ref('mov')],
+      R.oi ? ['Otros ingresos', 'Monto del tareo', '', ref('oi')] : null,
+      R.asigFam ? ['Asignación familiar', 'Mensual × 7/30 × proporción de la semana', `${n2(cfg.asigFamMonto)} × 7/30 × ${nn(Math.min(1, R.dias / 6))}`, ref('asigFam')] : null,
+      R.benef ? ['Indemnización', `${pc(cfg.indem)} del jornal × días + ${pc(cfg.indem)} de la hora × horas extras`, `${n2(jb)} × ${pc(cfg.indem)} × ${nn(R.dias)}${R.h60 + R.h100 ? ` + ${n2(hora)} × ${pc(cfg.indem)} × ${nn(R.h60 + R.h100)}` : ''}`, ref('indem')] : null,
+      R.benef ? ['Vacaciones', `${pc(cfg.vac)} del jornal × días pagados`, `${n2(jb)} × ${pc(cfg.vac)} × ${nn(R.dias)}`, ref('vac')] : null,
+      R.benef && R.grat ? ['Gratificación', '40 jornales ÷ meses del semestre ÷ 30 × (días + 1)', `${n2(jb)} × 40 ÷ ${mesFin <= 7 ? 7 : 5} ÷ 30 × (${nn(R.dias)} + 1)`, ref('grat')] : null,
+      R.benef && R.bext ? ['Bonif. extraordinaria', `${pc(cfg.bonExtra)} de la gratificación (Ley 30334)`, `${n2(R.grat)} × ${pc(cfg.bonExtra)}`, ref('bext')] : null,
+      R.benef && R.asig ? ['Asignación escolar', 'Jornal ÷ 12 × días × hijos', `${n2(jb)} ÷ 12 × ${nn(dA)} × ${R.hijos}`, ref('asig')] : null,
+      ['TOTAL BRUTO', 'Suma de todos los ingresos', '', ref('bruto'), 'tot'],
+      R.tard ? ['Tardanzas', 'Hora simple × horas de tardanza', `${n2(hora)} × ${nfH.format(R.tardH != null ? +R.tardH : R.tardMin / 60)} h (${R.tardMin} min)`, ref('tard')] : null,
+      ['Remuneración afecta', 'Jornal + DSO + BUC + BAE + extras + domingo + asig. familiar + vacaciones − tardanzas', '', ref('afecto')],
+      R.onp ? ['ONP', `${pc(cfg.onp)} de la remuneración afecta`, `${n2(R.afecto)} × ${pc(cfg.onp)}`, ref('onp')] : null,
+      R.afpAp ? ['AFP aporte', 'Aporte obligatorio × remuneración afecta (redondeado)', `${n2(R.afecto)} × ${pc(afp.ap)}`, ref('afpAp')] : null,
+      R.afpPr ? ['AFP prima de seguro', 'Prima × remuneración afecta (redondeada)', `${n2(R.afecto)} × ${pc(afp.pr)}`, ref('afpPr')] : null,
+      R.afpCo ? ['AFP comisión', 'Comisión sobre la remuneración (flujo)', `${n2(R.afecto)} × ${pc(afp.co)}`, ref('afpCo')] : null,
+      ['CONAFOVICER', cfg.conafBase === 'planilla' ? `${pc(cfg.conaf)} de (jornal + DSO + extras + domingo + vacaciones − tardanzas)` : `${pc(cfg.conaf)} de (jornal + DSO − tardanzas)`,
+        cfg.conafBase === 'planilla' ? '' : `(${n2(R.jb)} + ${n2(R.dso)}${R.tard ? ' − ' + n2(R.tard) : ''}) × ${pc(cfg.conaf)}`, ref('conaf')],
+      R.r5 ? ['Renta de 5ta', R.r5Manual ? 'Monto puesto a mano en el tareo' : R.r5Det ? 'Ver la hoja Renta de 5ta' : 'Monto de la semana cerrada', '', ref('r5')] : null,
+      R.sind ? ['Cuota sindical', 'Monto de la ficha', '', ref('sind')] : null,
+      R.jud ? ['Retención judicial', `${pc(o.jud)} de (bruto − descuentos de ley)`, '', ref('jud')] : null,
+      R.esv ? ['EsSalud + Vida', 'Monto de la ficha', '', ref('esv')] : null,
+      R.ade ? ['Adelantos', 'Monto del tareo', '', ref('ade')] : null,
+      R.od ? ['Otros descuentos', 'Monto del tareo', '', ref('od')] : null,
+      ['TOTAL DESCUENTOS', 'Suma de descuentos y retenciones', '', ref('desc'), 'tot'],
+      ['NETO A PAGAR', 'Total bruto − total descuentos', `${n2(R.bruto)} − ${n2(R.desc)}`, ref('neto'), 'neto']].filter(Boolean);
+    lin.forEach(([a, b, c, v, tipo]) => { [a, b, c].forEach((s, j) => { const z = DT.getCell(rr, 2 + j); z.value = s;
+        z.font = {name:j === 2 ? 'Consolas' : 'Calibri', size:j === 2 ? 9.5 : 10, bold:!!tipo && tipo !== 'n' && !j, color:{argb:argb(j ? C.slate : C.ink)}}; });
+      const m = DT.getCell(rr, 5); m.value = v; m.numFmt = tipo === 'n' ? XF.n : XF.mon0; m.font = rxFont({b:tipo && tipo !== 'n', c:tipo === 'neto' ? '2E7D4F' : C.ink});
+      if (tipo === 'tot' || tipo === 'neto') for (let j = 2; j <= 5; j++) DT.getCell(rr, j).fill = rxFill(tipo === 'neto' ? 'E7F4EC' : 'F1F3F6');
+      for (let j = 2; j <= 5; j++) DT.getCell(rr, j).border = {bottom:{style:'hair', color:{argb:argb(C.line)}}}; rr++; });
+    rr += 2; });
+  const buf = await wb.xlsx.writeBuffer();
+  await guardarArchivo(D.meta.archivo.replace(' CALCULOS ', ' RADIOGRAFIA ') + '.xlsx', buf, MIME.xlsx);
+  return D;
+}
+
 // ---------- Entrada ----------
 const MIME = {xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf:'application/pdf', html:'text/html'};
 async function generar(alcance, tipo, formato) {
+  if (tipo === 'radiografia') return aRadiografia();
   const D = armar(alcance, tipo);
   const data = formato === 'xlsx' ? await aExcel(D) : formato === 'pptx' ? await aPpt(D) : formato === 'pdf' ? await aPdf(D) : new TextEncoder().encode(aHtml(D));
   await guardarArchivo(D.meta.archivo + '.' + formato, data, MIME[formato]);
