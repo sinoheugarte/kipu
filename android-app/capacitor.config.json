@@ -5,7 +5,18 @@
   "server": {
     "url": "https://sinoheugarte.github.io/kipu/",
     "errorPath": "index.html",
-    "allowNavigation": ["sinoheugarte.github.io", "*.supabase.co"]
+    "allowNavigation": [
+      "sinoheugarte.github.io",
+      "*.supabase.co",
+      "login.microsoftonline.com",
+      "*.microsoftonline.com",
+      "login.live.com",
+      "*.live.com",
+      "account.microsoft.com",
+      "*.microsoft.com"
+    ]
   },
-  "android": { "backgroundColor": "#060C19" }
+  "android": {
+    "backgroundColor": "#060C19"
+  }
 }
