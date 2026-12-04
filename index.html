@@ -2317,7 +2317,7 @@ async function cmPreparar() {
       !nat && op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
   } else {
     const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
-    const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', L.num ? `Abre el chat de +${L.num} y pega todos los archivos solos (también Excel y PowerPoint). Solo revisa y presiona Enviar.` : 'Copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: elige el chat y presiona Ctrl + V. Con un número, se pegan solos.', ICO_WA);
+    const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', L.num ? `Abre el chat de +${L.num} y pega todos los archivos solos (también Excel y PowerPoint). Solo revisa y presiona Enviar.` : 'Copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: haz clic en el chat y se pegan solos. Solo revisa y presiona Enviar.', ICO_WA);
     top = pegar || (comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa);
     mas = [pegar && comparte && op('pCmShare', 'Compartir de Windows', 'Elige WhatsApp y el contacto. Solo pasan PDF; Excel y PowerPoint no.', ICO_SIS('i-share')), (comparte || pegar) && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
       pc && oficina.length && op('pCmBajarOf', 'Descargar Excel y PowerPoint', 'Luego arrástralos al chat desde Descargas (Ctrl + J).', ICO_SIS('i-down'))];
@@ -2389,7 +2389,7 @@ async function cmAccion(act, t) {
   if (act === 'pCmPegar') { t.disabled = true;
     try { await cmDescargar(A); await new Promise(r => setTimeout(r, 600));
       location.href = 'kipu-copiar:?' + A.map(a => 'f=' + encodeURIComponent(a.nombre)).join('&') + '&t=' + encodeURIComponent(m.wa) + (m.num ? '&n=' + m.num : '');
-      $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos copiados</b><p>${m.num ? `Se abre el chat de +${esc(m.num)} y los ${A.length} archivos se pegan solos. Revisa y presiona <b>Enviar</b>.` : `Se abre WhatsApp con el mensaje: elige el chat, presiona <b>Ctrl + V</b> y luego <b>Enviar</b>. Los ${A.length} archivos se adjuntan juntos.`}</p>
+      $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos copiados</b><p>${m.num ? `Se abre el chat de +${esc(m.num)} y los ${A.length} archivos se pegan solos. Revisa y presiona <b>Enviar</b>.` : `Se abre WhatsApp: haz clic en el chat de la lista y los ${A.length} archivos se pegan solos. Revisa y presiona <b>Enviar</b>. (Si no se pegan, presiona <b>Ctrl + V</b>.)`}</p>
         <p class="cm-nota">¿No se abrió WhatsApp o no pega nada? Instala una sola vez el <b>ayudante de Kipu para Windows</b>: descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a intentarlo. La primera vez el navegador te preguntará si abre Kipu: marca <i>Permitir siempre</i>.</p>
         <a class="btn" href="ayudante/instalar-ayudante-kipu.cmd" download="instalar-ayudante-kipu.cmd"><svg class="ic"><use href="#i-down"/></svg>Descargar el ayudante</a></div>`; }
     finally { t.disabled = false; } return; }
@@ -3184,7 +3184,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v45';
+const VERSION_APP = 'kipu-v46';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

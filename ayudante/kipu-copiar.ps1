@@ -53,21 +53,41 @@ try { Start-Process $wa } catch {}
 $falta = $nombres.Count - $hallados.Count
 $extra = $(if ($falta) { " Faltaron $($falta): descárgalos otra vez." } else { '' })
 $pegado = $false
+Add-Type -Namespace Kipu -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
+public struct POINT { public int X; public int Y; }
+public struct RECT { public int L; public int T; public int R; public int B; }
+'@
+function EsWhatsApp { $w = [Kipu.Win]::GetForegroundWindow(); $id = [uint32]0; [void][Kipu.Win]::GetWindowThreadProcessId($w, [ref]$id); $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -like 'WhatsApp*') { return $w } return [System.IntPtr]::Zero }
+function Pegar { Start-Sleep -Milliseconds 1500; if ((EsWhatsApp) -ne [System.IntPtr]::Zero) { [System.Windows.Forms.SendKeys]::SendWait('^v'); return $true } return $false }
 if ($num) {
-  # Con número, WhatsApp abre directo ese chat: cuando su ventana queda al frente, pega los archivos (Ctrl + V). No envía: eso lo haces tú.
-  Add-Type -Namespace Kipu -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);'
+  # Con número, WhatsApp abre directo ese chat: cuando su ventana queda al frente, pega los archivos (Ctrl + V)
   $fin = (Get-Date).AddSeconds(25)
+  while ((Get-Date) -lt $fin -and -not $pegado) { Start-Sleep -Milliseconds 400; if ((EsWhatsApp) -ne [System.IntPtr]::Zero) { $pegado = Pegar } }
+} else {
+  $f0 = New-Object KipuAviso; $f0.FormBorderStyle = 'None'; $f0.TopMost = $true; $f0.ShowInTaskbar = $false; $f0.StartPosition = 'Manual'; $f0.BackColor = [System.Drawing.Color]::FromArgb(14, 26, 56); $f0.Size = New-Object System.Drawing.Size(400, 84)
+  $wa0 = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $f0.Location = New-Object System.Drawing.Point(($wa0.Right - 416), ($wa0.Bottom - 100))
+  $l0 = New-Object System.Windows.Forms.Label; $l0.Text = "Kipu: $($hallados.Count) archivo(s) listos.`nHaz clic en el chat de WhatsApp y se pegan solos."; $l0.ForeColor = [System.Drawing.Color]::White; $l0.Font = New-Object System.Drawing.Font('Segoe UI', 10.5); $l0.SetBounds(18, 14, 370, 56)
+  $b0 = New-Object System.Windows.Forms.Panel; $b0.BackColor = [System.Drawing.Color]::FromArgb(37, 211, 102); $b0.SetBounds(0, 0, 5, 84); $f0.Controls.AddRange(@($b0, $l0)); $f0.Show(); [System.Windows.Forms.Application]::DoEvents()
+  # Sin número: espera tu clic sobre un chat de la lista (columna izquierda de WhatsApp) y entonces pega
+  $fin = (Get-Date).AddSeconds(120); $antes = $false
   while ((Get-Date) -lt $fin -and -not $pegado) {
-    Start-Sleep -Milliseconds 400
-    $pid0 = [uint32]0; [void][Kipu.Win]::GetWindowThreadProcessId([Kipu.Win]::GetForegroundWindow(), [ref]$pid0)
-    $pr = Get-Process -Id $pid0 -ErrorAction SilentlyContinue
-    if ($pr -and $pr.ProcessName -like 'WhatsApp*') {
-      Start-Sleep -Milliseconds 1800   # deja que cargue el chat
-      [void][Kipu.Win]::GetWindowThreadProcessId([Kipu.Win]::GetForegroundWindow(), [ref]$pid0)
-      $pr = Get-Process -Id $pid0 -ErrorAction SilentlyContinue
-      if ($pr -and $pr.ProcessName -like 'WhatsApp*') { [System.Windows.Forms.SendKeys]::SendWait('^v'); $pegado = $true }
-    }
+    Start-Sleep -Milliseconds 40; [System.Windows.Forms.Application]::DoEvents()
+    $abajo = ([Kipu.Win]::GetAsyncKeyState(1) -band 0x8000) -ne 0
+    $solto = $antes -and -not $abajo; $antes = $abajo
+    if (-not $solto) { continue }
+    # se soltó el botón: ¿fue sobre la lista de chats de WhatsApp (columna izquierda, debajo del buscador)?
+    $w = EsWhatsApp; if ($w -eq [System.IntPtr]::Zero) { continue }
+    $pt = New-Object Kipu.Win+POINT; $r = New-Object Kipu.Win+RECT
+    [void][Kipu.Win]::GetCursorPos([ref]$pt); [void][Kipu.Win]::GetWindowRect($w, [ref]$r)
+    $ancho = $r.R - $r.L; $alto = $r.B - $r.T; $x = $pt.X - $r.L; $y = $pt.Y - $r.T
+    if ($x -gt 64 -and $x -lt [Math]::Min(460, $ancho * 0.45) -and $y -gt [Math]::Max(150, $alto * 0.14) -and $y -lt $alto - 10) { $f0.Close(); $pegado = Pegar }
   }
+  [System.Windows.Forms.Application]::DoEvents(); $f0.Close()
 }
 if ($pegado) { Avisar "Kipu · $($hallados.Count) archivo(s) adjuntados" ("Revisa en WhatsApp y presiona Enviar." + $extra) }
-else { Avisar "Kipu · $($hallados.Count) archivo(s) copiados" ("Elige el chat en WhatsApp y presiona Ctrl + V para adjuntarlos." + $extra) }
+else { Avisar "Kipu · $($hallados.Count) archivo(s) copiados" ("No se pegaron solos: entra al chat y presiona Ctrl + V." + $extra) 'Warning' }
