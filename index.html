@@ -2066,7 +2066,7 @@ async function cmAccion(act, t) {
   const L = cmLeer(), V = cmValores(CM.alc), m = CM.m = {...L, asunto:cmLlenar(L.asunto, V), cuerpo:cmLlenar(L.cuerpo, V), wa:cmLlenar(L.wa, V)};   // lo último que se escribió
   const texto = m.cuerpo + (m.firma ? '\n\n' + m.firma : ''), para = cmLista(m.para).join(','), cc = cmLista(m.cc).join(',');
   if (act === 'pCmBajar') return guardarArchivo(A[+t.dataset.i].nombre, A[+t.dataset.i].blob, A[+t.dataset.i].blob.type);
-  if (act === 'pCmEml') { const eml = await cmEml(m, A); await guardarArchivo(m.asunto.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) + '.eml', eml, 'message/rfc822');
+  if (act === 'pCmEml') { const eml = await cmEml(m, A); await guardarArchivo(m.asunto.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.eml', eml, 'message/rfc822');
     return toast('Abre el archivo .eml descargado: Outlook lo muestra como un correo nuevo, con adjuntos, listo para enviar.'); }
   if (act === 'pCmShare') { const wa = CM.canal === 'wa';
     const copia = wa ? m.wa : [cmLista(m.para).join('; '), cmLista(m.cc).length ? 'CC: ' + cmLista(m.cc).join('; ') : ''].filter(Boolean).join('\n'); await cmCopiar(copia);
@@ -2843,7 +2843,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v31';
+const VERSION_APP = 'kipu-v32';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
