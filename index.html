@@ -1749,7 +1749,8 @@ table.bo tbody tr:hover td{background:#fff}
 .cm-ok p{margin:4px 0 10px;font-size:13px}
 .cm-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
 .cm-op{height:auto;justify-content:flex-start;align-items:flex-start;gap:10px;text-align:left;padding:10px 12px;white-space:normal}
-.cm-ico{width:20px;height:20px;flex:none}.cm-op .cm-ico{margin-top:1px}.btn .cm-ico{width:18px;height:18px}.seg .cm-ico{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
+.cm-ico{width:20px;height:20px;flex:none}.cm-arch li[draggable]{cursor:grab}.cm-arch li[draggable]:hover{background:var(--surface-2)}.cm-arch li.cm-falta{background:var(--warn-bg)}
+.cm-arr-ayuda{display:flex;gap:6px;align-items:center;margin:0 0 8px}.cm-arr-ayuda .ic{width:16px;height:16px;flex:none}.cm-links{margin:6px 0 0;padding-left:18px}.cm-links a{color:var(--accent);word-break:break-all}.cm-op .cm-ico{margin-top:1px}.btn .cm-ico{width:18px;height:18px}.seg .cm-ico{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
 .cm-op.armed{outline:2px solid var(--warn);outline-offset:1px}
 .cm-op b{display:block;font-size:13.5px}.cm-op small{display:block;font-size:11.5px;font-weight:400;opacity:.85;margin-top:2px}`;
 (() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
@@ -1945,7 +1946,7 @@ async function generarReporte(t) {
 // Outlook (cuenta personal de Microsoft): inicia sesión con OAuth2 + PKCE en una ventana emergente y crea el borrador con adjuntos vía Microsoft Graph.
 // El Id. de aplicación es público; no hay secretos. El permiso queda solo en este navegador (localStorage 'kipu-ms').
 const MSO = {cid:'f51b5b74-a40e-45a0-93ae-780b1eb9e13c', auth:'https://login.microsoftonline.com/consumers/oauth2/v2.0', graph:'https://graph.microsoft.com/v1.0',
-  scope:'openid offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send'};
+  scope:'openid offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Files.ReadWrite'};
 const msRedir = () => location.origin + location.pathname.replace(/index\.html$/, '');
 const msLeer = () => { try { return JSON.parse(localStorage.getItem('kipu-ms') || 'null'); } catch (e) { return null; } };
 const msGuardar = t => { try { if (t) localStorage.setItem('kipu-ms', JSON.stringify(t)); else localStorage.removeItem('kipu-ms'); } catch (e) {} };
@@ -2008,10 +2009,11 @@ async function msReanudar() {
   pon('cmDe', c.de); pon('cmPara', c.para); pon('cmCc', c.cc); pon('cmAsunto', c.asunto); pon('cmCuerpo', c.cuerpo); pon('cmFirma', c.firma); pon('cmNum', c.num); pon('cmWaTxt', c.wa);
   if ($('#cmAlta')) $('#cmAlta').checked = !!c.alta;
   if (Array.isArray(c.docs)) document.querySelectorAll('[data-cmdoc]').forEach(x => { x.checked = c.docs.includes(x.dataset.cmdoc); });
+  if (P.canal && P.canal !== 'correo') { const tab = document.querySelector(`[data-act=pCmCanal][data-c="${P.canal}"]`); if (tab) tab.click(); }
   if (!R.ok) return $('#cmMsg').textContent = R.error;
   await cmPreparar();
-  const b = document.querySelector(`#cmListo [data-act="${P.act === 'pCmOutlook' ? 'pCmOutlook' : 'pCmEnviar'}"]`), cta = (msLeer() || {}).cuenta || '';
-  if ($('#cmRes')) $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Outlook conectado${cta ? ' (' + esc(cta) + ')' : ''}</b><p>Los archivos están listos otra vez. Presiona <b>${P.act === 'pCmOutlook' ? 'Crear borrador en Outlook' : 'Enviar directo desde Outlook'}</b> para terminar.</p></div>`;
+  const b = document.querySelector(`#cmListo [data-act="${P.act || 'pCmOutlook'}"]`), cta = (msLeer() || {}).cuenta || '';
+  if ($('#cmRes')) $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Microsoft conectado${cta ? ' (' + esc(cta) + ')' : ''}</b><p>Los archivos están listos otra vez. Presiona <b>${b ? esc(b.querySelector('b').textContent) : 'la opción'}</b> para terminar.</p></div>`;
   if (b) { b.scrollIntoView({behavior:'smooth', block:'center'}); b.focus({preventScroll:true}); }
 }
 async function msToken() {
@@ -2039,6 +2041,23 @@ async function msBorrador(m, adj, avance) {
         const r = await fetch(s.uploadUrl, {method:'PUT', headers:{'Content-Type':'application/octet-stream', 'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)});
         if (!r.ok) throw new Error('Outlook: no se pudo subir ' + a.nombre + ' (' + r.status + ').'); } } }
   return msg;
+}
+
+// OneDrive: sube los archivos a la carpeta Kipu/<obra>/<periodo> de tu OneDrive y crea un enlace de solo lectura para cada uno
+const odSeg = t => encodeURIComponent(String(t || '').replace(/["*:<>?/\\|#%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Kipu');
+async function odSubir(carpeta, adj, avance) {
+  const out = [];
+  for (let i = 0; i < adj.length; i++) { const a = adj[i]; avance && avance(i + 1, adj.length, a.nombre);
+    const ruta = 'me/drive/root:/' + carpeta.map(odSeg).join('/') + '/' + odSeg(a.nombre) + ':';
+    let item;
+    if (a.blob.size < 3.9 * 1048576) item = await msG(ruta + '/content?@microsoft.graph.conflictBehavior=replace', {method:'PUT', body:a.blob, headers:{'Content-Type':a.blob.type || 'application/octet-stream'}});
+    else { const ses = await msG(ruta + '/createUploadSession', {method:'POST', body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
+      const T = 10 * 327680; for (let o = 0; o < a.blob.size; o += T) { const fin = Math.min(a.blob.size, o + T);
+        const r = await fetch(ses.uploadUrl, {method:'PUT', headers:{'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)});
+        if (!r.ok) throw new Error('OneDrive: no se pudo subir ' + a.nombre + ' (' + r.status + ').'); if (fin === a.blob.size) item = await r.json(); } }
+    const l = await msG(`me/drive/items/${item.id}/createLink`, {method:'POST', body:JSON.stringify({type:'view', scope:'anonymous'})});
+    out.push({nombre:a.nombre, url:l.link.webUrl}); }
+  return out;
 }
 
 // Compartir por correo o WhatsApp: elige reportes y formatos, arma los archivos y abre el envío. Plantillas por empresa en config/correo
@@ -2133,6 +2152,7 @@ async function cmDescargar(lista) { for (const a of lista) { await guardarArchiv
 const ICO_WA = '<svg class="cm-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#25D366"/><path fill="#fff" d="M12 4.6a7.4 7.4 0 0 0-6.4 11.2l-1 3.6 3.7-1a7.4 7.4 0 1 0 3.7-13.8zm4.3 10.4c-.2.5-1 1-1.5 1-.4.1-.9.1-1.4-.1l-1.3-.4c-2.2-1-3.6-3.2-3.7-3.3-.1-.2-.9-1.2-.9-2.2s.6-1.6.8-1.9c.2-.2.4-.3.6-.3h.4c.1 0 .3 0 .5.4l.7 1.6v.4l-.2.4-.3.3c-.1.1-.2.2-.1.4.1.2.6 1 1.2 1.6.8.7 1.5 1 1.7 1.1.2.1.4.1.5-.1l.7-.8c.1-.2.3-.2.5-.1l1.5.7c.2.1.4.2.4.3.1.1.1.6-.1 1z"/></svg>';
 const ICO_OUTLOOK = '<svg class="cm-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#0F6CBD"/><ellipse cx="12" cy="12" rx="5" ry="6" fill="none" stroke="#fff" stroke-width="2.6"/></svg>';
 const ICO_GMAIL = '<svg class="cm-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#fff" stroke="#DADCE0"/><path d="M5 17V8.5l7 5 7-5V17" fill="none" stroke="#EA4335" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+const ICO_ONEDRIVE = '<svg class="cm-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#0364B8"/><path fill="#fff" d="M9.6 8.4a4.2 4.2 0 0 1 7.4 1.8 3.2 3.2 0 0 1 .6 6.3H6.8a3 3 0 0 1-.5-6 4.1 4.1 0 0 1 3.3-2.1z"/></svg>';
 const ICO_SIS = (id = 'i-mail') => `<svg class="ic cm-ico"><use href="#${id}"/></svg>`;
 // Devuelve false si no se pudo compartir; si no, la lista de archivos que el navegador no deja pasar (p. ej. Excel en Windows), que se descargan aparte
 async function cmCompartirNativo(titulo, texto, adj) {
@@ -2171,14 +2191,20 @@ async function cmPreparar() {
       !movil && opc('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos; ábrelo y presiona Enviar.', 0, ICO_SIS('i-down')),
       !esNativa() && opc('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Ojo: con cuentas Hotmail, Microsoft puede rechazarlo como spam; si rebota, usa el borrador.', 0, ICO_OUTLOOK)]
     : [comparte && opc('pCmShare', 'WhatsApp con los archivos', pc ? 'Se abre Compartir de Windows: elige WhatsApp y el contacto, y los archivos se envían directo. El mensaje se copia para que lo pegues.' : 'Elige WhatsApp y el contacto: los archivos se envían directo. El mensaje se copia para que lo pegues.', 1, ICO_WA),
+      (pc || esNativa()) && opc('pCmOneDrive', 'WhatsApp con enlaces de OneDrive', 'Sube los archivos a tu OneDrive y envía un enlace para abrir o descargar cada uno. Sirve para Excel y PowerPoint de cualquier tamaño.', 0, ICO_ONEDRIVE),
       opc('pCmWa', 'Abrir WhatsApp (solo mensaje)', pc ? 'Abre la app de WhatsApp con el mensaje y descarga los archivos para que los arrastres al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', !comparte, ICO_WA)];
   const listo = $('#cmListo'); listo.hidden = false;
   listo.innerHTML = `<h3 class="sec">Listo para enviar · ${CM.archivos.length} archivo${CM.archivos.length === 1 ? '' : 's'} (${cmPeso(total)})</h3>
-    <ul class="cm-arch">${CM.archivos.map((a, i) => `<li><span class="rep-ext rep-${a.nombre.split('.').pop()}">${a.nombre.split('.').pop() === 'xlsx' ? 'XLS' : a.nombre.split('.').pop().toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="muted">${cmPeso(a.blob.size)}</span><button type="button" class="btn ghost" data-act="pCmBajar" data-i="${i}">Descargar</button></li>`).join('')}</ul>
+    ${pc ? `<p class="muted cm-ayuda cm-arr-ayuda"><svg class="ic"><use href="#i-down"/></svg>Arrastra cada archivo con el mouse y suéltalo en el chat de WhatsApp o en tu correo: se adjunta tal cual, también Excel y PowerPoint.</p>` : ''}
+    <ul class="cm-arch">${CM.archivos.map((a, i) => `<li${pc ? ` draggable="true" data-cmarr="${i}" title="Arrástralo al chat de WhatsApp o a tu correo"` : ''}><span class="rep-ext rep-${a.nombre.split('.').pop()}">${a.nombre.split('.').pop() === 'xlsx' ? 'XLS' : a.nombre.split('.').pop().toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="muted">${cmPeso(a.blob.size)}</span><button type="button" class="btn ghost" data-act="pCmBajar" data-i="${i}">Descargar</button></li>`).join('')}</ul>
     ${CM.canal === 'correo' ? `<p class="cm-asunto"><span class="muted">Asunto:</span> ${esc(CM.m.asunto)}</p>` : ''}
     <div class="cm-ops">${ops.filter(Boolean).join('')}</div><div id="cmRes"></div>`;
   listo.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
+// Arrastrar un archivo de la lista fuera del navegador (al chat de WhatsApp, al correo o al escritorio)
+document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-cmarr]'); if (!li || !CM || !CM.archivos) return;
+  const a = CM.archivos[+li.dataset.cmarr]; if (!a) return; a.url = a.url || URL.createObjectURL(a.blob);
+  e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${a.blob.type || 'application/octet-stream'}:${a.nombre}:${a.url}`); e.dataTransfer.setData('text/plain', a.nombre); });
 const cmCopiar = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
 async function cmAccion(act, t) {
   const A = CM && CM.archivos; if (!CM || !CM.m || !A) return;
@@ -2214,6 +2240,8 @@ async function cmAccion(act, t) {
   if (act === 'pCmShare') { const wa = CM.canal === 'wa';
     const copia = wa ? m.wa : [cmLista(m.para).join('; '), cmLista(m.cc).length ? 'CC: ' + cmLista(m.cc).join('; ') : ''].filter(Boolean).join('\n'); await cmCopiar(copia);
     try { const fuera = await cmCompartirNativo(m.asunto, wa ? m.wa : texto, A); if (!fuera) return toast('Este dispositivo no permite compartir estos archivos. Usa otra opción.');
+      if (fuera.length && cmPc()) { document.querySelectorAll('[data-cmarr]').forEach(li => li.classList.toggle('cm-falta', fuera.some(a => a.nombre === CM.archivos[+li.dataset.cmarr].nombre)));
+        return toast(`Windows no deja pasar ${fuera.length === 1 ? 'un archivo' : fuera.length + ' archivos'} (Excel o PowerPoint): arrástra${fuera.length === 1 ? 'lo' : 'los'} desde la lista resaltada al chat, o usa los enlaces de OneDrive.`); }
       if (fuera.length) { await cmDescargar(fuera); return toast(`${fuera.length === 1 ? 'Un archivo' : fuera.length + ' archivos'} (${fuera.map(a => a.nombre.split('.').pop().toUpperCase()).filter((x, i, l) => l.indexOf(x) === i).join(', ')}) no se ${fuera.length === 1 ? 'puede' : 'pueden'} compartir así: se descargaron para que los arrastres al chat.`); }
       toast(wa ? 'Mensaje copiado: pégalo en el chat si no aparece.' : 'Destinatarios copiados: pégalos en "Para".'); }
     catch (e) { if (!/abort|cancel/i.test(String(e && (e.name || e.message)))) toast('No se pudo compartir.'); } return; }
@@ -2223,6 +2251,21 @@ async function cmAccion(act, t) {
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
   if (act === 'pCmWa') { if (cmPc()) location.href = 'whatsapp://send?' + (m.num ? 'phone=' + m.num + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + (m.num || '') + '?text=' + encodeURIComponent(m.wa)); }
   if (act === 'pCmOlk') { location.href = 'ms-outlook:'; return; }
+  if (act === 'pCmOneDrive') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
+    try { b.textContent = 'Conectando con Microsoft…'; MS_ACT = act; await msToken();
+      const V = cmValores(CM.alc), carpeta = ['Kipu', V.obra || 'Obra', CM.alc === 'semana' ? `Semana ${V.semana} (${V.del} a ${V.al})` : `${V.Mes} ${V.anio}`];
+      const links = await odSubir(carpeta, A, (i, n) => { b.textContent = `Subiendo ${i} de ${n}…`; });
+      const txt = m.wa + '\n\n' + links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
+      await cmCopiar(txt);
+      $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
+        <p>Carpeta ${esc(carpeta.join(' / '))}. El mensaje con los enlaces está copiado; si WhatsApp no lo muestra, pégalo en el chat.</p>
+        <ul class="cm-links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nombre)}</a></li>`).join('')}</ul></div>`;
+      if (esNativa()) { try { await window.Capacitor.Plugins.Share.share({text:txt, dialogTitle:'Enviar por WhatsApp'}); } catch (e) {} }
+      else location.href = 'whatsapp://send?' + (m.num ? 'phone=' + m.num + '&' : '') + 'text=' + encodeURIComponent(txt);
+      toast('Enlaces listos: elige el chat en WhatsApp y envía.'); }
+    catch (e) { console.error(e); $('#cmMsg').textContent = /accessDenied|403|Files/i.test((e && e.message) || '') ? 'OneDrive no dio permiso. Pulsa otra vez y acepta el permiso de archivos.' : ((e && e.message) || 'No se pudo subir a OneDrive.'); }
+    finally { t.disabled = false; b.textContent = tx; } return; }
+  if (act === 'pCmWa' && cmPc()) return toast('Elige el chat en WhatsApp y arrastra los archivos desde la lista de Kipu.');
   if (!(act === 'pCmWa' && cmMovil())) { await cmDescargar(A); toast('Se descargaron los archivos: adjúntalos ' + (act === 'pCmWa' ? 'en el chat.' : 'al correo.')); }
 }
 
@@ -2802,7 +2845,7 @@ document.addEventListener('click', async e => {
   if (act === 'pCmCanal') { CM.canal = t.dataset.c; document.querySelectorAll('[data-act=pCmCanal]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; $('#cmListo').hidden = true; CM.m = null; $('#cmMsg').textContent = ''; return; }
   if (act === 'pCmGuardar') return cmGuardar();
-  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk)$/.test(act)) return cmAccion(act, t);
+  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk|OneDrive)$/.test(act)) return cmAccion(act, t);
   if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
@@ -2989,7 +3032,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v38';
+const VERSION_APP = 'kipu-v39';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
