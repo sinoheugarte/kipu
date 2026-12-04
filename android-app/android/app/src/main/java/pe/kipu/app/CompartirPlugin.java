@@ -1,0 +1,81 @@
+package pe.kipu.app;
+
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.util.ArrayList;
+
+/**
+ * Comparte varios archivos de verdad (el plugin Share los pasaba en un formato que WhatsApp no lee y sin permiso de lectura).
+ * Con "app" abre esa app directo (WhatsApp, Outlook); con "numero" abre el chat de ese contacto en WhatsApp.
+ * Se resuelve cuando el usuario vuelve a Kipu.
+ */
+@CapacitorPlugin(name = "Compartir")
+public class CompartirPlugin extends Plugin {
+    private boolean instalada(String p) {
+        try { getContext().getPackageManager().getPackageInfo(p, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    @PluginMethod
+    public void compartir(PluginCall call) {
+        try {
+            JSArray rutas = call.getArray("archivos", new JSArray());
+            String texto = call.getString("texto", null), asunto = call.getString("asunto", null);
+            String app = call.getString("app", null), numero = call.getString("numero", null);
+            ArrayList<Uri> uris = new ArrayList<>();
+            String tipo = null;
+            for (int i = 0; i < rutas.length(); i++) {
+                String r = rutas.getString(i);
+                File f = new File(Uri.parse(r).getPath());
+                uris.add(FileProvider.getUriForFile(getActivity(), getContext().getPackageName() + ".fileprovider", f));
+                String t = getContext().getContentResolver().getType(uris.get(i));
+                if (t == null) t = "application/octet-stream";
+                tipo = tipo == null ? t : (tipo.equals(t) ? tipo : "*/*");
+            }
+            Intent it = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+            it.setType(tipo == null ? "text/plain" : tipo);
+            if (uris.size() > 1) it.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            else if (uris.size() == 1) it.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            if (!uris.isEmpty()) {
+                ClipData cd = ClipData.newRawUri("", uris.get(0));
+                for (int i = 1; i < uris.size(); i++) cd.addItem(new ClipData.Item(uris.get(i)));
+                it.setClipData(cd);
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            if (texto != null) it.putExtra(Intent.EXTRA_TEXT, texto);
+            if (asunto != null) it.putExtra(Intent.EXTRA_SUBJECT, asunto);
+            Intent abrir = it;
+            if (app != null) {
+                String paq = null;
+                if (app.equals("whatsapp")) paq = instalada("com.whatsapp") ? "com.whatsapp" : (instalada("com.whatsapp.w4b") ? "com.whatsapp.w4b" : null);
+                else if (instalada(app)) paq = app;
+                if (paq != null) {
+                    it.setPackage(paq);
+                    if (numero != null && !numero.isEmpty() && paq.startsWith("com.whatsapp")) it.putExtra("jid", numero.replaceAll("[^0-9]", "") + "@s.whatsapp.net");
+                } else abrir = Intent.createChooser(it, call.getString("titulo", "Compartir"));
+            } else abrir = Intent.createChooser(it, call.getString("titulo", "Compartir"));
+            startActivityForResult(call, abrir, "volvio");
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
+    }
+
+    @ActivityCallback
+    private void volvio(PluginCall call, ActivityResult r) {
+        if (call == null) return;
+        JSObject o = new JSObject();
+        o.put("ok", true);
+        call.resolve(o);
+    }
+}

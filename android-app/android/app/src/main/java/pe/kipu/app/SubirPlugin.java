@@ -1,6 +1,7 @@
 package pe.kipu.app;
 
 import android.util.Base64;
+import android.util.Log;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -30,6 +31,8 @@ public class SubirPlugin extends Plugin {
                 final byte[] cuerpo = datos == null ? null : Base64.decode(datos, Base64.DEFAULT);
                 c = (HttpURLConnection) new URL(call.getString("url")).openConnection();
                 c.setRequestMethod(metodo);
+                c.setUseCaches(false);
+                c.setRequestProperty("Connection", "close");   // sin conexiones reusadas: una vieja puede quedarse colgada esperando la respuesta
                 c.setConnectTimeout(30000);
                 c.setReadTimeout(call.getInt("limite", 120000));
                 JSObject h = call.getObject("cabeceras", new JSObject());
@@ -55,7 +58,9 @@ public class SubirPlugin extends Plugin {
                     o.flush();
                     o.close();
                 }
+                Log.i("KipuSubir", metodo + " enviado, esperando respuesta: " + c.getURL().getHost());
                 final int st = c.getResponseCode();
+                Log.i("KipuSubir", "respuesta " + st);
                 InputStream in = st >= 400 ? c.getErrorStream() : c.getInputStream();
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 if (in != null) { byte[] buf = new byte[16384]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); in.close(); }

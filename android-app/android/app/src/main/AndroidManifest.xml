@@ -38,6 +38,8 @@
     <!-- Apps que Kipu puede abrir (Android 11+ exige declararlas) -->
     <queries>
         <package android:name="com.microsoft.office.outlook" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
 
     <!-- Permissions -->
