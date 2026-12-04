@@ -2033,7 +2033,7 @@ async function msG(path, opt = {}) {
 async function msBorrador(m, adj, avance) {
   const dir = s => cmLista(s).map(address => ({emailAddress:{address}}));
   const msg = await msG('me/messages', {method:'POST', body:JSON.stringify({subject:m.asunto, importance:m.alta ? 'high' : 'normal',
-    body:{contentType:'HTML', content:cmCorreoHtml(m.cuerpo, m.firma)}, toRecipients:dir(m.para), ccRecipients:dir(m.cc)})});
+    body:{contentType:'HTML', content:cmCorreoHtml(m.cuerpo, m.firma, m.enlaces)}, toRecipients:dir(m.para), ccRecipients:dir(m.cc)})});
   for (let i = 0; i < adj.length; i++) { const a = adj[i], tipo = a.blob.type || 'application/octet-stream'; avance && avance(i + 1, adj.length, a.nombre);
     if (a.blob.size < 2.8 * 1048576) await msG(`me/messages/${msg.id}/attachments`, {method:'POST', body:JSON.stringify({'@odata.type':'#microsoft.graph.fileAttachment', name:a.nombre, contentType:tipo, contentBytes:await b64(a.blob)})});
     else { const s = await msG(`me/messages/${msg.id}/attachments/createUploadSession`, {method:'POST', body:JSON.stringify({AttachmentItem:{attachmentType:'file', name:a.nombre, size:a.blob.size, contentType:tipo}})});
@@ -2130,8 +2130,9 @@ async function cmArmar(docs) {
 }
 const cmPeso = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const cmHtml = s => esc(s).split(/\n{2,}/).map(p => `<p style="margin:0 0 12px">${p.replace(/\n/g, '<br>').replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`)}</p>`).join('');
-function cmCorreoHtml(cuerpo, firma) {
-  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111">${cmHtml(cuerpo)}${firma ? `<p style="margin:28px 0 0;width:300px;text-align:center;font-family:'Monotype Corsiva','Lucida Calligraphy',Georgia,serif;font-style:italic;font-size:12pt;color:#4B3A9C;line-height:1.35">${esc(firma).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
+function cmCorreoHtml(cuerpo, firma, enlaces) {
+  const lista = enlaces && enlaces.length ? `<p style="margin:0 0 6px">Puede abrir o descargar los archivos desde estos enlaces:</p><ul style="margin:0 0 12px;padding-left:22px">${enlaces.map(l => `<li style="margin:0 0 4px"><a href="${esc(l.url)}" style="color:#0F6CBD">${esc(l.nombre)}</a></li>`).join('')}</ul>` : '';
+  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111">${cmHtml(cuerpo)}${lista}${firma ? `<p style="margin:28px 0 0;width:300px;text-align:center;font-family:'Monotype Corsiva','Lucida Calligraphy',Georgia,serif;font-style:italic;font-size:12pt;color:#4B3A9C;line-height:1.35">${esc(firma).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
 }
 const b64 = async blob => { const r = await new Promise((ok, ko) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = ko; f.readAsDataURL(blob); }); return r.slice(r.indexOf(',') + 1); };
 const b64txt = s => { const u = new TextEncoder().encode(s); let t = ''; u.forEach(c => t += String.fromCharCode(c)); return btoa(t); };
@@ -2165,7 +2166,8 @@ async function cmCompartirNativo(titulo, texto, adj) {
   if (!ok.length) return false;
   await navigator.share({files:ok, title:titulo, text:texto}); return fuera;
 }
-const cmPc = () => !esNativa() && !msModoApp(), cmComparte = () => esNativa() || !!navigator.canShare;
+const cmPc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),   // también la app instalada en Windows
+ cmComparte = () => esNativa() || !!navigator.canShare;
 const cmMovil = () => esNativa() || (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !!navigator.canShare);
 async function cmPreparar() {
   const L = cmLeer(), msg = $('#cmMsg'); msg.textContent = '';
@@ -2258,7 +2260,7 @@ async function cmAccion(act, t) {
       const links = await odSubir(carpeta, A, (i, n) => { b.textContent = `Subiendo ${i} de ${n}…`; });
       const lista = links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
       if (CM.canal === 'correo') { const cuerpo = m.cuerpo + '\n\nPuede abrir o descargar los archivos desde estos enlaces:\n' + lista;
-        if (cmPc()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, cuerpo}, []); try { location.href = 'ms-outlook:'; } catch (e) {} }
+        if (cmPc()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, enlaces:links}, []); try { location.href = 'ms-outlook:'; } catch (e) {} }
         else location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(cuerpo + (m.firma ? '\n\n' + m.firma : ''));
         $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
           <p>Carpeta ${esc(carpeta.join(' / '))}. ${cmPc() ? 'El borrador con los enlaces está en <b>Borradores</b> de tu Outlook: ábrelo y presiona <b>Enviar</b>.' : 'Se abrió tu app de correo con los enlaces en el mensaje.'}</p>
@@ -3041,7 +3043,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v40';
+const VERSION_APP = 'kipu-v41';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
