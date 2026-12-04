@@ -2009,7 +2009,7 @@ async function msReanudar() {
   if (!R.ok) return $('#cmMsg').textContent = R.error;
   await cmPreparar();
   const b = document.querySelector(`#cmListo [data-act="${P.act === 'pCmOutlook' ? 'pCmOutlook' : 'pCmEnviar'}"]`), cta = (msLeer() || {}).cuenta || '';
-  if ($('#cmRes')) $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Outlook conectado${cta ? ' (' + esc(cta) + ')' : ''}</b><p>Los archivos están listos otra vez. Presiona <b>${P.act === 'pCmOutlook' ? 'Crear borrador en Outlook' : 'Enviar ahora desde Outlook'}</b> para terminar.</p></div>`;
+  if ($('#cmRes')) $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Outlook conectado${cta ? ' (' + esc(cta) + ')' : ''}</b><p>Los archivos están listos otra vez. Presiona <b>${P.act === 'pCmOutlook' ? 'Crear borrador en Outlook' : 'Enviar directo desde Outlook'}</b> para terminar.</p></div>`;
   if (b) { b.scrollIntoView({behavior:'smooth', block:'center'}); b.focus({preventScroll:true}); }
 }
 async function msToken() {
@@ -2152,12 +2152,12 @@ async function cmPreparar() {
   const opc = (act, t, d, prim) => `<button type="button" class="btn cm-op${prim ? ' primary' : ''}" data-act="${act}"><span><b>${t}</b><small>${d}</small></span></button>`;
   const ops = CM.canal === 'correo' ? [
       movil && opc('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', 1),
-      !esNativa() && opc('pCmEnviar', 'Enviar ahora desde Outlook', 'Envía el correo con todos los adjuntos desde tu cuenta de Outlook (Hotmail). Queda en Elementos enviados.', !movil),
-      !esNativa() && opc('pCmOutlook', 'Crear borrador en Outlook', 'Deja el correo con todos los adjuntos en Borradores de tu Outlook para revisarlo y enviarlo tú.'),
+      !esNativa() && opc('pCmOutlook', 'Crear borrador en Outlook', 'Arma el correo con todos los adjuntos en tu Outlook y lo abre: solo revisa y presiona Enviar.', !movil),
       opc('pCmGmail', 'Gmail', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
       opc('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
       opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.'),
-      !movil && opc('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos; ábrelo y presiona Enviar.')]
+      !movil && opc('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos; ábrelo y presiona Enviar.'),
+      !esNativa() && opc('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Ojo: con cuentas Hotmail, Microsoft puede rechazarlo como spam; si rebota, usa Crear borrador.')]
     : [movil && opc('pCmShare', 'Compartir en WhatsApp', 'Envía los archivos; el mensaje se copia para que lo pegues si WhatsApp no lo muestra.', 1),
       opc('pCmWa', 'Abrir WhatsApp' + (movil ? ' (solo mensaje)' : ''), movil ? 'Abre el chat con el mensaje; adjunta los archivos desde el celular.' : 'Abre WhatsApp con el mensaje y descarga los archivos para que los arrastres al chat.', !movil)];
   const listo = $('#cmListo'); listo.hidden = false;
@@ -2190,9 +2190,9 @@ async function cmAccion(act, t) {
     try { b.textContent = 'Conectando con Outlook…'; MS_ACT = act; await msToken(); const cta = (msLeer() || {}).cuenta || '';
       b.textContent = 'Creando el borrador…'; const msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Borrador creado en tu Outlook${cta ? ' (' + esc(cta) + ')' : ''}</b>
-        <p>Está en la carpeta <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo en Outlook, revísalo y presiona <b>Enviar</b>.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
+        <p>Está en <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo, revísalo y presiona <b>Enviar</b>: así sale como un correo tuyo y llega sin problemas.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${msg.webLink ? `<a class="btn" href="${esc(msg.webLink)}" target="_blank" rel="noopener">Abrirlo en Outlook en la web</a>` : ''}<button type="button" class="btn ghost" data-act="pCmMsSalir">Usar otra cuenta</button></div></div>`;
-      toast('Borrador creado en Outlook, con los adjuntos.'); }
+      if (msg.webLink && !window.open(msg.webLink, '_blank')) toast('Borrador creado. Presiona "Abrirlo en Outlook en la web" para enviarlo.'); else toast('Borrador creado en Outlook, con los adjuntos.'); }
     catch (e) { console.error(e); $('#cmMsg').textContent = (e && e.message) || 'No se pudo crear el borrador en Outlook.'; }
     finally { t.disabled = false; b.textContent = tx; } return; }
   if (act === 'pCmBajar') return guardarArchivo(A[+t.dataset.i].nombre, A[+t.dataset.i].blob, A[+t.dataset.i].blob.type);
@@ -2973,7 +2973,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v36';
+const VERSION_APP = 'kipu-v37';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
