@@ -41,7 +41,9 @@ public class CompartirPlugin extends Plugin {
                 uris.add(FileProvider.getUriForFile(getActivity(), getContext().getPackageName() + ".fileprovider", f));
                 String t = getContext().getContentResolver().getType(uris.get(i));
                 if (t == null) t = "application/octet-stream";
-                tipo = tipo == null ? t : (tipo.equals(t) ? tipo : "*/*");
+                // tipo común: igual → ese; mismo grupo (application/pdf + application/vnd…) → "application/*"; si no, "*/*"
+                if (tipo == null) tipo = t;
+                else if (!tipo.equals(t)) { String g = t.split("/")[0]; tipo = tipo.startsWith(g + "/") ? g + "/*" : "*/*"; }
             }
             Intent it = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
             it.setType(tipo == null ? "text/plain" : tipo);
@@ -62,7 +64,7 @@ public class CompartirPlugin extends Plugin {
                 else if (instalada(app)) paq = app;
                 if (paq != null) {
                     it.setPackage(paq);
-                    if (numero != null && !numero.isEmpty() && paq.startsWith("com.whatsapp")) it.putExtra("jid", numero.replaceAll("[^0-9]", "") + "@s.whatsapp.net");
+                    // sin "jid": abriendo el chat directo WhatsApp descarta los archivos y solo deja el texto; con la lista de contactos sí los adjunta
                 } else abrir = Intent.createChooser(it, call.getString("titulo", "Compartir"));
             } else abrir = Intent.createChooser(it, call.getString("titulo", "Compartir"));
             startActivityForResult(call, abrir, "volvio");

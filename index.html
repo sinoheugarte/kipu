@@ -2314,11 +2314,9 @@ async function cmCompartirNativo(titulo, texto, adj, opc = {}) {
   if (esNativa()) { const {Filesystem, Share, Compartir} = window.Capacitor.Plugins, files = [];
     for (const a of adj) files.push((await Filesystem.writeFile({path:a.nombre, data:await b64(a.blob), directory:'CACHE'})).uri);
     if (Compartir) {   // APK nuevo: pasa todos los archivos; en WhatsApp abre el chat de cada número, uno tras otro
-      const nums = opc.app === 'whatsapp' && opc.nums && opc.nums.length ? opc.nums : [null];
-      for (let i = 0; i < nums.length; i++) {
-        if (nums.length > 1) toast(`Contacto ${i + 1} de ${nums.length}: revisa y presiona Enviar en WhatsApp.`);
-        const t0 = Date.now(); await Compartir.compartir({archivos:files, texto, asunto:titulo, titulo, app:opc.app || null, numero:nums[i]});
-        if (nums[i] && Date.now() - t0 < 2500) { toast(`WhatsApp no abrió el chat de +${nums[i]}: elige el contacto en la lista.`); await Compartir.compartir({archivos:files, texto, asunto:titulo, titulo, app:opc.app || null, numero:null}); } }
+      // WhatsApp abre su lista de contactos (se pueden marcar varios): abriendo un chat directo descartaba los archivos
+      if (opc.app === 'whatsapp' && opc.nums && opc.nums.length) toast('En WhatsApp elige ' + (opc.nums.length > 1 ? 'los contactos' : 'el contacto') + ' (+' + opc.nums.join(', +') + ') y presiona Enviar.');
+      await Compartir.compartir({archivos:files, texto, asunto:titulo, titulo, app:opc.app || null});
       return true; }
     await Share.share({title:titulo, text:texto, files, dialogTitle:titulo}); return true; }
   if (!navigator.canShare) return false;
@@ -2368,7 +2366,7 @@ async function cmPreparar() {
   } else {
     const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
     const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', L.nums.length > 1 ? `Abre uno por uno los chats de tus ${L.nums.length} contactos y pega los archivos solos (también Excel y PowerPoint). En cada uno revisa y presiona Enviar.` : L.nums.length ? `Abre el chat de +${L.nums[0]} y pega todos los archivos solos (también Excel y PowerPoint). Solo revisa y presiona Enviar.` : 'Copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: haz clic en cada chat al que quieras enviarlos y se pegan solos.', ICO_WA);
-    top = pegar || (comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa);
+    top = pegar || (comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : nat ? 'Abre WhatsApp con los archivos: elige uno o varios contactos y envía.' : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa);
     mas = [pegar && comparte && op('pCmShare', 'Compartir de Windows', 'Elige WhatsApp y el contacto. Solo pasan PDF; Excel y PowerPoint no.', ICO_SIS('i-share')), (comparte || pegar) && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
       pc && oficina.length && op('pCmBajarOf', 'Descargar Excel y PowerPoint', 'Luego arrástralos al chat desde Descargas (Ctrl + J).', ICO_SIS('i-down'))];
   }
@@ -3235,7 +3233,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v57';
+const VERSION_APP = 'kipu-v58';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
