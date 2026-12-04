@@ -2288,6 +2288,7 @@ async function cmCompartirNativo(titulo, texto, adj) {
   await navigator.share({files:ok, title:titulo, text:texto}); return fuera;
 }
 const cmPc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),   // también la app instalada en Windows
+ cmOlk = () => cmPc() || esNativa(),   // puede abrir la app de Outlook instalada (ms-outlook:)
  cmComparte = () => esNativa() || !!navigator.canShare;
 const cmMovil = () => esNativa() || (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !!navigator.canShare);
 async function cmPreparar() {
@@ -2308,14 +2309,15 @@ async function cmPreparar() {
   const op = (act, t, d, ico = ICO_SIS()) => ({act, t, d, ico});
   let top, mas = [], adv = [];
   if (CM.canal === 'correo') {
-    const borr = !nat && op('pCmOutlook', pc ? 'Borrador en Outlook' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos, y abre tu Outlook. Ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook. Ábrelo y presiona Enviar.', ICO_OUTLOOK);
-    top = movil ? op('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', ICO_SIS('i-share')) : borr;
-    mas = [movil && borr, op('pCmOneDrive', 'Con enlaces de OneDrive', pc ? 'Borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Tu app de correo con un enlace por archivo.', ICO_ONEDRIVE),
+    const borr = op('pCmOutlook', pc ? 'Borrador en Outlook' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos, y abre tu Outlook. Ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook. Ábrelo y presiona Enviar.', ICO_OUTLOOK);
+    const share = movil && op('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', ICO_SIS('i-share'));
+    top = movil && !nat ? share : borr;   // en el APK el borrador va primero y Compartir queda como otra opción
+    mas = [movil && (nat ? share : borr), op('pCmOneDrive', 'Con enlaces de OneDrive', pc ? 'Borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Tu app de correo con un enlace por archivo.', ICO_ONEDRIVE),
       op('pCmGmail', 'Gmail', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_GMAIL),
       op('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_OUTLOOK),
       op('pCmMailto', 'Otra app de correo', 'Abre tu app de correo y descarga los archivos.')];
     adv = [!movil && op('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos.', ICO_SIS('i-down')),
-      !nat && op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
+      op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
   } else {
     const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
     const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', L.nums.length > 1 ? `Abre uno por uno los chats de tus ${L.nums.length} contactos y pega los archivos solos (también Excel y PowerPoint). En cada uno revisa y presiona Enviar.` : L.nums.length ? `Abre el chat de +${L.nums[0]} y pega todos los archivos solos (también Excel y PowerPoint). Solo revisa y presiona Enviar.` : 'Copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: haz clic en cada chat al que quieras enviarlos y se pegan solos.', ICO_WA);
@@ -2365,8 +2367,8 @@ async function cmAccion(act, t) {
       b.textContent = 'Creando el borrador…'; const msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Borrador creado en tu Outlook${cta ? ' (' + esc(cta) + ')' : ''}</b>
         <p>Está en <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo, revísalo y presiona <b>Enviar</b>: así sale como un correo tuyo y llega sin problemas.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${cmPc() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}${msg.webLink ? `<a class="btn" href="${esc(msg.webLink)}" target="_blank" rel="noopener">Abrirlo en Outlook en la web</a>` : ''}<button type="button" class="btn ghost" data-act="pCmMsSalir">Usar otra cuenta</button></div></div>`;
-      if (cmPc()) { try { location.href = 'ms-outlook:'; } catch (e) {} toast('Borrador creado: en Outlook, ve a Borradores y presiona Enviar.'); }
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${cmOlk() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}${msg.webLink ? `<a class="btn" href="${esc(msg.webLink)}" target="_blank" rel="noopener">Abrirlo en Outlook en la web</a>` : ''}<button type="button" class="btn ghost" data-act="pCmMsSalir">Usar otra cuenta</button></div></div>`;
+      if (cmOlk()) { try { location.href = esNativa() ? 'ms-outlook://' : 'ms-outlook:'; } catch (e) {} toast('Borrador creado: en Outlook, ve a Borradores y presiona Enviar.'); }
       else if (msg.webLink && !window.open(msg.webLink, '_blank')) toast('Borrador creado. Presiona "Abrirlo en Outlook en la web" para enviarlo.'); else toast('Borrador creado en Outlook, con los adjuntos.'); }
     catch (e) { console.error(e); $('#cmMsg').textContent = (e && e.message) || 'No se pudo crear el borrador en Outlook.'; }
     finally { t.disabled = false; b.textContent = tx; } return; }
@@ -2386,7 +2388,7 @@ async function cmAccion(act, t) {
   if (act === 'pCmOutlookWeb') abrir((/@(outlook|hotmail|live|msn)\./i.test(m.de) ? 'https://outlook.live.com/mail/0/deeplink/compose' : 'https://outlook.office.com/mail/deeplink/compose') + '?to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
   if (act === 'pCmWa') { const n1 = m.nums[0] || ''; if (cmPc()) location.href = 'whatsapp://send?' + (n1 ? 'phone=' + n1 + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + n1 + '?text=' + encodeURIComponent(m.wa)); }
-  if (act === 'pCmOlk') { location.href = 'ms-outlook:'; return; }
+  if (act === 'pCmOlk') { location.href = esNativa() ? 'ms-outlook://' : 'ms-outlook:'; return; }
   if (act === 'pCmPegar') { t.disabled = true;
     try { await cmDescargar(A); await new Promise(r => setTimeout(r, 600));
       location.href = 'kipu-copiar:?' + A.map(a => 'f=' + encodeURIComponent(a.nombre)).join('&') + '&t=' + encodeURIComponent(m.wa) + (m.nums.length ? '&n=' + m.nums.join(',') : '');
@@ -3185,7 +3187,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v47';
+const VERSION_APP = 'kipu-v48';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
