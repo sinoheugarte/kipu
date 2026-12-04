@@ -2023,7 +2023,7 @@ async function msG(path, opt = {}) {
   const r = await fetch(path.startsWith('http') ? path : MSO.graph + '/' + path, {...opt, headers:{Authorization:'Bearer ' + await msToken(), ...(opt.body && typeof opt.body === 'string' ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}});
   if (r.status === 401) { const t = msLeer(); if (t) msGuardar({...t, access:null, exp:0}); throw new Error('La sesión de Outlook venció. Inténtalo otra vez.'); }
   if (!r.ok) { let m = r.status + ''; try { m = (await r.json()).error.message || m; } catch (e) {} throw new Error('Outlook: ' + m); }
-  return r.status === 204 ? null : r.json();
+  const txt = await r.text(); return txt ? JSON.parse(txt) : null;   // enviar responde 202 sin contenido
 }
 // Crea el borrador en la carpeta Borradores con destinatarios, asunto, cuerpo con firma, importancia y adjuntos (los grandes, por sesión de carga)
 async function msBorrador(m, adj, avance) {
@@ -2973,7 +2973,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v35';
+const VERSION_APP = 'kipu-v36';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
