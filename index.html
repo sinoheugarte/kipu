@@ -2338,7 +2338,7 @@ async function cmPreparar() {
 // Arrastrar un archivo de la lista fuera del navegador (al chat de WhatsApp, al correo o al escritorio)
 document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-cmarr]'); if (!li || !CM || !CM.archivos) return;
   const a = CM.archivos[+li.dataset.cmarr]; if (!a) return; a.url = a.durl || a.url || URL.createObjectURL(a.blob);
-  e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${a.blob.type || 'application/octet-stream'}:${a.nombre}:${a.url}`); e.dataTransfer.setData('text/plain', a.nombre); });
+  e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${a.blob.type || 'application/octet-stream'}:${a.nombre}:${a.url}`); });   // solo el archivo: con texto, WhatsApp pega el texto en vez de adjuntar
 const cmCopiar = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
 async function cmAccion(act, t) {
   const A = CM && CM.archivos; if (!CM || !CM.m || !A) return;
@@ -3176,7 +3176,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v42';
+const VERSION_APP = 'kipu-v43';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
