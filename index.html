@@ -2292,8 +2292,9 @@ const cmPc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navig
  cmAbrirOlk = async () => {   // PC: protocolo ms-outlook:. APK: abre la app por su paquete (ms-outlook:// sin ruta deja una pantalla negra)
    if (!esNativa()) { try { location.href = 'ms-outlook:'; } catch (e) {} return; }
    const P = window.Capacitor?.Plugins?.AbrirApp;
-   if (P) { try { if ((await P.abrir({paquete:'com.microsoft.office.outlook'})).abierta) return; } catch (e) {} return toast('No se encontró la app de Outlook. Abre el borrador en Outlook en la web.'); }
-   try { location.href = 'ms-outlook://emails'; } catch (e) {}
+   if (!P) return toast('Actualiza el APK de Kipu para que abra Outlook. Mientras tanto, abre Outlook tú mismo y ve a Borradores.');
+   let r = null; try { r = await P.abrir({paquete:'com.microsoft.office.outlook', enlace:'ms-outlook://emails'}); } catch (e) { console.error(e); }
+   if (!r || !r.abierta) toast('No se pudo abrir la app de Outlook. Ábrela tú y ve a Borradores, o usa "Abrirlo en Outlook en la web".');
  },
  cmComparte = () => esNativa() || !!navigator.canShare;
 const cmMovil = () => esNativa() || (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !!navigator.canShare);
@@ -3193,7 +3194,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v49';
+const VERSION_APP = 'kipu-v50';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
