@@ -1723,7 +1723,7 @@ table.bo tbody tr:hover td{background:#fff}
 .rep-xlsx{background:#1D6F42}.rep-pptx{background:#C4502A}.rep-pdf{background:#B42318}.rep-html{background:#1F3F99}`;
 (() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
 const BO_ANCHO = [14.89, 10.44, 13, 9.44, 17.33, 11.89, 21.44, 13];   // anchos de columna del modelo (caracteres de Excel)
-const nSem = w => +w.num || nSem(w);
+const nSem = w => +w.num || semNum(w.inicio);
 const fGuion = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '';
 const semLargo = w => `SEMANA N° ${nSem(w)} del (${fGuion(w.inicio)} AL ${fGuion(w.fin)})`;
 const bMon = x => +r2(x) ? nf2(x) : '-';
@@ -2412,7 +2412,7 @@ function semModal() {
   let ini = ult ? addD(ult, 7) : per() + '-01'; while (dow(ini) !== 1) ini = addD(ini, 1);
   openModal(`<header><h2>Nueva semana de planilla</h2></header><form id="semForm"><div class="body"><div class="fields">
     <label class="f"><span>Lunes de inicio</span><input type="date" id="sIni" value="${ini}" required></label>
-    <label class="f"><span>N° de semana</span><input type="number" id="sNum" min="1" max="99" value="${(() => { const u = Object.values(S.semanas).sort((a, b) => a.inicio.localeCompare(b.inicio)).pop(); return u ? Math.min(99, nSem(u) + 1) : semNum(ini); })()}"></label>
+    <label class="f"><span>N° de semana</span><input type="number" id="sNum" min="1" max="99" value="${(() => { const u = Object.values(S.semanas).sort((a, b) => a.inicio.localeCompare(b.inicio)).pop(); return u && semNum(ini) !== 1 ? Math.min(99, nSem(u) + 1) : semNum(ini); })()}"></label>
     <label class="f wide"><span>Obra</span><input id="sObra" value="${esc(cfg.obra || '')}" placeholder="Ej. Edificio multifamiliar Los Pinos"></label></div>
     <p class="muted" style="margin:0;font-size:12.5px">La semana va de lunes a domingo y se consolida en el mes en que termina. El tareo se carga con la jornada completa (${cfg.jorLV} h de lunes a viernes y ${cfg.jorSab} h el sábado) para cada trabajador activo; luego corriges faltas, tardanzas y descansos.</p></div>
     <footer><span class="msg" id="sMsg"></span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Crear semana</button></span></footer></form>`);
@@ -2664,7 +2664,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v26';
+const VERSION_APP = 'kipu-v27';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
