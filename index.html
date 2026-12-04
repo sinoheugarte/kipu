@@ -196,7 +196,7 @@ table.stick tbody tr:hover td:first-child{background:var(--surface-2)}
 /* Menú contextual */
 .mwrap{position:relative;display:inline-flex}
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:25;min-width:210px;padding:4px;background:var(--surface);border-radius:10px;box-shadow:var(--shadow);transform-origin:top right;animation:pop var(--spring-ms,240ms) var(--spring,var(--ease))}
-.menu button{display:flex;align-items:center;gap:9px;width:100%;height:34px;padding:0 10px;border:0;border-radius:7px;background:none;font-size:13.5px;text-align:left;cursor:pointer;color:var(--ink)}
+.menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:7px 10px;line-height:1.3;border:0;border-radius:7px;background:none;font-size:13.5px;text-align:left;cursor:pointer;color:var(--ink)}
 .menu button:hover{background:var(--surface-2)}
 .menu button.danger{color:var(--bad)} .menu button.danger.armed{background:var(--bad);color:#fff}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
@@ -1955,8 +1955,7 @@ VIEWS.semanal = function () {
     <span class="muted">Semana N° ${nSem(w)} · del ${semTxt(w)}${w.obra ? ' · ' + esc(w.obra) : ''}</span>${w.ejemplo ? '<span class="pill">Ejemplo</span>' : ''}
     <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pReportes" data-alc="semana">Reportes</button><button class="btn" data-act="pBoletas">Ver boletas</button>
     <span class="mwrap"><button class="btn" data-act="menu" aria-haspopup="true" aria-expanded="false">Más acciones <svg class="ic" style="width:15px;height:15px"><use href="#i-more"/></svg></button><div class="menu" hidden>
-      <button data-act="pReportes" data-alc="semana"><svg class="ic"><use href="#i-sheet"/></svg>Reportes: planilla de cálculo y montos a abonar</button><button data-act="pBoletas"><svg class="ic"><use href="#i-down"/></svg>Descargar boletas (PDF y Excel)</button>
-      ${cl ? `<hr><button class="danger" data-act="pReabrir" data-label="Reabrir semana">Reabrir semana</button>` : `<hr><button class="danger" data-act="pDelSem" data-label="Eliminar semana">Eliminar semana</button>`}</div></span>
+      ${cl ? `<button class="danger" data-act="pReabrir" data-label="Reabrir semana">Reabrir semana</button>` : `<button class="danger" data-act="pDelSem" data-label="Eliminar semana">Eliminar semana</button>`}</div></span>
     ${cl ? '' : `<button class="btn primary" data-act="pCerrar">Cerrar y contabilizar</button>`}</span></div>`;
   const ETQ = {med:'Días de descanso médico', fer:'Días feriados', lic:'Días de licencia sindical', rei:'Días de reintegro', h60:'Horas extras al 60%', h100:'Horas extras al 100%', ade:'Adelanto', oi:'Otros ingresos', od:'Otros descuentos', r5:'Renta de 5ta (vacío = automático)'};
   const inp = (r, k, val, wd, lbl, ph = '') => `<input id="t-${r.id}-${k}" class="n" inputmode="decimal" data-tk="${k}" data-oid="${r.id}" value="${val === 0 || val === undefined || val === null ? '' : val}" placeholder="${ph}" ${cl ? 'disabled' : ''} style="width:${wd}px" aria-label="${lbl} de ${esc(r.o.nombres)}">`;
@@ -2669,7 +2668,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v29';
+const VERSION_APP = 'kipu-v30';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
