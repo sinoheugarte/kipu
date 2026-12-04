@@ -2351,7 +2351,7 @@ async function cmPreparar() {
     const borr = op('pCmOutlook', pc ? 'Borrador en Outlook' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos, y abre tu Outlook. Ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook. Ábrelo y presiona Enviar.', ICO_OUTLOOK);
     const share = movil && op('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', ICO_SIS('i-share'));
     top = movil && !nat ? share : borr;   // en el APK el borrador va primero y Compartir queda como otra opción
-    mas = [movil && (nat ? share : borr), op('pCmOneDrive', 'Con enlaces de OneDrive', pc ? 'Borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Tu app de correo con un enlace por archivo.', ICO_ONEDRIVE),
+    mas = [movil && (nat ? share : borr), op('pCmOneDrive', 'Con enlaces de OneDrive', pc || nat ? 'Borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Tu app de correo con un enlace por archivo.', ICO_ONEDRIVE),
       op('pCmGmail', 'Gmail', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_GMAIL),
       op('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_OUTLOOK),
       op('pCmMailto', 'Otra app de correo', 'Abre tu app de correo y descarga los archivos.')];
@@ -2442,12 +2442,12 @@ async function cmAccion(act, t) {
       const links = await odSubir(carpeta, A, (i, n, _, f) => { b.textContent = `Subiendo ${i} de ${n}… ${Math.round((f || 0) * 100)} %`; });
       const lista = links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
       if (CM.canal === 'correo') { const cuerpo = m.cuerpo + '\n\nPuede abrir o descargar los archivos desde estos enlaces:\n' + lista;
-        if (cmPc()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, enlaces:links}, []); try { location.href = 'ms-outlook:'; } catch (e) {} }
+        if (cmOlk()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, enlaces:links}, []); cmAbrirOlk(); }   // PC y APK: borrador en Outlook y se abre la app
         else location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(cuerpo + (m.firma ? '\n\n' + m.firma : ''));
         $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
-          <p>Carpeta ${esc(carpeta.join(' / '))}. ${cmPc() ? 'El borrador con los enlaces está en <b>Borradores</b> de tu Outlook: ábrelo y presiona <b>Enviar</b>.' : 'Se abrió tu app de correo con los enlaces en el mensaje.'}</p>
-          <ul class="cm-links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nombre)}</a></li>`).join('')}</ul>${cmPc() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}</div>`;
-        return toast(cmPc() ? 'Borrador con enlaces creado en Outlook.' : 'Correo con enlaces listo para enviar.'); }
+          <p>Carpeta ${esc(carpeta.join(' / '))}. ${cmOlk() ? 'El borrador con los enlaces está en <b>Borradores</b> de tu Outlook: ábrelo y presiona <b>Enviar</b>.' : 'Se abrió tu app de correo con los enlaces en el mensaje.'}</p>
+          <ul class="cm-links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nombre)}</a></li>`).join('')}</ul>${cmOlk() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}</div>`;
+        return toast(cmOlk() ? 'Borrador con enlaces creado en Outlook.' : 'Correo con enlaces listo para enviar.'); }
       const txt = m.wa + '\n\n' + lista;
       await cmCopiar(txt);
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
@@ -3226,7 +3226,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v54';
+const VERSION_APP = 'kipu-v55';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
