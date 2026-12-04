@@ -468,6 +468,7 @@ img{max-width:100%}
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
@@ -735,15 +736,15 @@ const iniciales = s => String(s || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ
 let DB = true;
 
 // Datos de la empresa activa
-function vaciarDatos() { Object.assign(S, {plan:null, asientos:{}, compras:{}, ventas:{}, obreros:{}, semanas:{}, cfgPla:null, marca:null, semSel:'', ready:false}); }
+function vaciarDatos() { Object.assign(S, {plan:null, asientos:{}, compras:{}, ventas:{}, obreros:{}, semanas:{}, cfgPla:null, marca:null, correo:null, semSel:'', ready:false}); }
 function aplicarFila(r) {
   if (!SES.empresa || r.empresa_id && r.empresa_id !== SES.empresa.id) return;
-  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = (r.data && r.data.cuentas) || null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = r.data; else if (r.id === 'boleta') S.marca = r.data; return; }
+  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = (r.data && r.data.cuentas) || null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = r.data; else if (r.id === 'boleta') S.marca = r.data; else if (r.id === 'correo') S.correo = r.data; return; }
   if (S[r.coleccion] && typeof S[r.coleccion] === 'object') S[r.coleccion] = {...S[r.coleccion], [r.id]:r.data};
 }
 function quitarFila(r) {
   if (!SES.empresa || !r || r.empresa_id !== SES.empresa.id) return;
-  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = null; else if (r.id === 'boleta') S.marca = null; return; }
+  if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = null; else if (r.id === 'boleta') S.marca = null; else if (r.id === 'correo') S.correo = null; return; }
   if (S[r.coleccion]) { const n = {...S[r.coleccion]}; delete n[r.id]; S[r.coleccion] = n; }
 }
 async function cargarEmpresa(emp) {
@@ -777,7 +778,7 @@ async function putConfig(key, data) {
     S.empresa = data; SES.empresa = {...SES.empresa, razon:data.razon, ruc:data.ruc, direccion:data.dir}; render(); return;
   }
   if (!puedeEditar()) throw {code:'lectura'};
-  if (key === 'plan') { S.plan = data.cuentas; buildPlan(); } else if (key === 'planilla') S.cfgPla = data; else if (key === 'boleta') S.marca = data; schedule();
+  if (key === 'plan') { S.plan = data.cuentas; buildPlan(); } else if (key === 'planilla') S.cfgPla = data; else if (key === 'boleta') S.marca = data; else if (key === 'correo') S.correo = data; schedule();
   const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:'config', id:key, data}); if (error) throw error;
 }
 function failMsg(e) {
@@ -1541,6 +1542,7 @@ async function guardarCta(f) {
 
 // Exportar
 async function guardarArchivo(filename, data, mime) {
+  if (CAPTURA) { CAPTURA.push({nombre:filename, blob:data instanceof Blob ? data : new Blob([data], {type:mime})}); return; }
   if (esNativa()) {
     try { const {Filesystem, Share} = window.Capacitor.Plugins, blob = data instanceof Blob ? data : new Blob([data], {type:mime});
       const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
@@ -1721,7 +1723,27 @@ table.bo tbody tr:hover td{background:#fff}
 .rep-btn{height:auto;justify-content:flex-start;gap:10px;padding:9px 10px;text-align:left}
 .rep-btn b{display:block;font-size:13.5px}.rep-btn small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 .rep-ext{flex:none;width:38px;height:38px;border-radius:8px;display:grid;place-items:center;font:700 11px/1 "IBM Plex Sans",sans-serif;color:#fff;letter-spacing:.02em}
-.rep-xlsx{background:#1D6F42}.rep-pptx{background:#C4502A}.rep-pdf{background:#B42318}.rep-html{background:#1F3F99}`;
+.rep-xlsx{background:#1D6F42}.rep-pptx{background:#C4502A}.rep-pdf{background:#B42318}.rep-html{background:#1F3F99}
+.cm-docs{display:grid;gap:8px}
+.cm-doc{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.cm-doc b{font-size:13.5px;font-weight:600}
+.cm-fmts{display:flex;gap:6px;flex-wrap:wrap}
+.cm-f{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;cursor:pointer;user-select:none}
+.cm-f input{margin:0}
+.cm-f .rep-ext{width:30px;height:22px;font-size:9.5px;border-radius:5px}
+.cm-f:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.cm-alta{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13.5px;width:max-content}
+.cm-ayuda{font-size:12px;margin:12px 0 0}
+.cm-arch{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px}
+.cm-arch li{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px}
+.cm-arch li+li{border-top:1px solid var(--line)}
+.cm-arch .rep-ext{width:34px;height:26px;font-size:10px;border-radius:6px}
+.cm-nom{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.cm-arch .muted{font-size:12px;font-variant-numeric:tabular-nums}
+.cm-asunto{font-size:13px;margin:10px 0 0}
+.cm-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
+.cm-op{height:auto;justify-content:flex-start;text-align:left;padding:10px 12px;white-space:normal}
+.cm-op b{display:block;font-size:13.5px}.cm-op small{display:block;font-size:11.5px;font-weight:400;opacity:.85;margin-top:2px}`;
 (() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
 const BO_ANCHO = [14.89, 10.44, 13, 9.44, 17.33, 11.89, 21.44, 13];   // anchos de columna del modelo (caracteres de Excel)
 // N° de semana de la obra: la semana 1 es la del ingreso del primer trabajador (de lunes a domingo); sin fechas de ingreso, la semana del año
@@ -1912,6 +1934,152 @@ async function generarReporte(t) {
   finally { t.disabled = false; b.textContent = tx; }
 }
 
+// Compartir por correo o WhatsApp: elige reportes y formatos, arma los archivos y abre el envío. Plantillas por empresa en config/correo
+const CM_DOCS = {
+  semana:[['boletas', 'Boletas de pago', ['pdf', 'xlsx']], ['planilla', 'Planilla de cálculo', ['xlsx', 'pdf', 'pptx', 'html']], ['abonos', 'Montos a abonar', ['xlsx', 'pdf', 'pptx', 'html']]],
+  mes:[['planilla', 'Consolidado de cálculos', ['xlsx', 'pdf', 'pptx', 'html']], ['abonos', 'Montos a abonar del mes', ['xlsx', 'pdf', 'pptx', 'html']]]};
+const CM_FMT = {pdf:'PDF', xlsx:'Excel', pptx:'PowerPoint', html:'HTML'};
+const CM_DEF = {
+  semana:{asunto:'{obra}: BOLETAS OBREROS SEMANA {semana} ({del} A {al})', alta:true, docs:['boletas:pdf', 'abonos:xlsx', 'planilla:xlsx'],
+    cuerpo:'Estimados:\n\nAdjunto al presente, envío las Boletas de Pago, para personal obrero, correspondientes a la Semana N° {semana} ({del} a {al}).\nAsimismo, envío detalle de cálculos realizados y los montos por abonar a cada obrero.\nToda esta información, corresponde a los trabajadores que realizan sus actividades en la Obra {obra} y cuyo pago está a cargo de {empresa}.\n\nSaludos cordiales.\n\nAtte.',
+    wa:'*{obra}: BOLETAS OBREROS SEMANA {semana} ({del} A {al})*\nAdjunto las boletas de pago, el detalle de cálculos y los montos a abonar de la Semana N° {semana}.'},
+  mes:{asunto:'{obra}: CONSOLIDADO PLANILLA OBREROS {mes} {anio}', alta:true, docs:['planilla:xlsx'],
+    cuerpo:'Estimados:\n\nAdjunto al presente, envío el consolidado de la planilla de obreros, correspondiente al mes de {Mes} {anio}; para la obra {obra}.\n\nSaludos cordiales.\n\nAtte.',
+    wa:'*{obra}: CONSOLIDADO PLANILLA OBREROS {mes} {anio}*\nAdjunto el consolidado de la planilla de obreros del mes de {Mes} {anio}.'}};
+let CAPTURA = null, CM = null;   // CAPTURA: guardarArchivo entrega aquí los archivos en vez de descargarlos
+const cmPlantilla = alc => { const g = S.correo || {}; return {de:g.de || '', para:g.para || '', cc:g.cc || '', firma:g.firma || '', num:g.num || '', ...CM_DEF[alc], ...((g[alc]) || {})}; };
+function cmValores(alc) {
+  const cfg = cfgP(), pto = iso => fGuion(iso).replace(/-/g, '.'), w = S.semanas[S.semSel];
+  const fin = alc === 'semana' ? w.fin : per() + '-01', m = +fin.slice(5, 7), Mes = MESES[m - 1];
+  return {obra:(alc === 'semana' && w.obra) || cfg.obra || (S.empresa || {}).razon || '', empresa:(S.empresa || {}).razon || '', mes:Mes.toUpperCase(), Mes, anio:fin.slice(0, 4),
+    ...(alc === 'semana' ? {semana:nSem(w), del:pto(w.inicio), al:pto(w.fin)} : {})};
+}
+const cmLlenar = (t, V) => String(t || '').replace(/\{(\w+)\}/g, (a, k) => V[k] !== undefined ? V[k] : a);
+const cmLista = s => String(s || '').split(/[;,\s]+/).map(x => x.trim()).filter(Boolean);
+function compartirModal(alc) {
+  const w = S.semanas[S.semSel];
+  if (alc === 'semana' && !(w && pagados(semRows(w)).length)) return toast('Esta semana aún no tiene trabajadores con días pagados.');
+  if (alc === 'mes' && !consolidar().filas.length) return toast('No hay planillas en ' + perTxt() + '.');
+  const P = cmPlantilla(alc), V = cmValores(alc), sel = new Set(P.docs);
+  CM = {alc, canal:'correo', archivos:null};
+  const per_ = alc === 'mes' ? perTxt() : 'Semana N° ' + nSem(w) + ' · del ' + semTxt(w);
+  const docs = CM_DOCS[alc].map(([id, n, fs]) => `<div class="cm-doc"><b>${n}</b><div class="cm-fmts">${fs.map(f => `<label class="cm-f"><input type="checkbox" data-cmdoc="${id}:${f}" ${sel.has(id + ':' + f) ? 'checked' : ''}><span class="rep-ext rep-${f}">${f === 'xlsx' ? 'XLS' : f.toUpperCase()}</span>${CM_FMT[f]}</label>`).join('')}</div></div>`).join('');
+  openModal(`<header><h2>Compartir · ${esc(per_)}</h2></header><form id="cmForm" novalidate><div class="body">
+    <div class="seg" role="tablist" aria-label="Medio de envío" style="margin-bottom:14px"><button type="button" class="btn on" role="tab" aria-selected="true" data-act="pCmCanal" data-c="correo">Correo</button><button type="button" class="btn" role="tab" aria-selected="false" data-act="pCmCanal" data-c="wa">WhatsApp</button></div>
+    <h3 class="sec" style="margin-top:0">Archivos a enviar</h3><div class="cm-docs">${docs}</div>
+    <div id="cmCorreo"><h3 class="sec">Correo</h3><div class="fields">
+      <label class="f"><span>De (tu correo)</span><input id="cmDe" type="email" autocomplete="email" value="${esc(P.de)}" placeholder="tucorreo@empresa.com"></label>
+      <label class="f"><span>Para</span><input id="cmPara" value="${esc(P.para)}" placeholder="correo1@…; correo2@…"></label>
+      <label class="f wide"><span>CC</span><input id="cmCc" value="${esc(P.cc)}" placeholder="Opcional. Separa varios correos con punto y coma"></label>
+      <label class="f wide"><span>Asunto</span><input id="cmAsunto" value="${esc(P.asunto)}"></label>
+      <label class="f wide"><span>Mensaje</span><textarea id="cmCuerpo" rows="9">${esc(P.cuerpo)}</textarea></label>
+      <label class="f wide"><span>Firma</span><textarea id="cmFirma" rows="4" placeholder="Nombre&#10;Cargo&#10;Empresa&#10;Teléfono">${esc(P.firma)}</textarea></label></div>
+      <label class="cm-alta"><input type="checkbox" id="cmAlta" ${P.alta ? 'checked' : ''}> Importancia alta</label></div>
+    <div id="cmWa" hidden><h3 class="sec">WhatsApp</h3><div class="fields">
+      <label class="f"><span>Número (opcional)</span><input id="cmNum" inputmode="tel" value="${esc(P.num)}" placeholder="51 999 999 999"></label>
+      <label class="f wide"><span>Mensaje</span><textarea id="cmWaTxt" rows="5">${esc(P.wa)}</textarea></label></div></div>
+    <p class="muted cm-ayuda">Puedes usar {obra}, {empresa}${alc === 'semana' ? ', {semana}, {del}, {al}' : ''}, {mes}, {Mes} y {anio}: se reemplazan al enviar. Ahora: {obra} = ${esc(V.obra)}${alc === 'semana' ? ', {semana} = ' + V.semana : ''}.</p>
+    <div id="cmListo" hidden></div></div>
+    <footer><span class="msg" id="cmMsg"></span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="pCmGuardar">Guardar plantilla</button><button class="btn primary" type="submit" id="cmPreparar">Preparar envío</button></span></footer></form>`);
+}
+function cmLeer() {
+  const v = id => ($('#' + id) || {}).value || '';
+  return {de:v('cmDe').trim(), para:v('cmPara').trim(), cc:v('cmCc').trim(), firma:v('cmFirma').replace(/\s+$/, ''), num:v('cmNum').replace(/[^\d]/g, ''),
+    asunto:v('cmAsunto').trim(), cuerpo:v('cmCuerpo').replace(/\s+$/, ''), wa:v('cmWaTxt').replace(/\s+$/, ''), alta:!!($('#cmAlta') || {}).checked,
+    docs:[...document.querySelectorAll('[data-cmdoc]:checked')].map(x => x.dataset.cmdoc)};
+}
+async function cmGuardar(silencio) {
+  const L = cmLeer(), g = S.correo || {};
+  const nuevo = {...g, de:L.de, para:L.para, cc:L.cc, firma:L.firma, num:L.num, [CM.alc]:{asunto:L.asunto, cuerpo:L.cuerpo, wa:L.wa, alta:L.alta, docs:L.docs}};
+  try { await putConfig('correo', nuevo); if (!silencio) toast('Plantilla guardada para ' + (CM.alc === 'mes' ? 'el consolidado del mes.' : 'la planilla semanal.')); }
+  catch (e) { if (!silencio) $('#cmMsg').textContent = failMsg(e); }
+}
+async function cmArmar(docs) {
+  const out = []; CAPTURA = out;
+  try { for (const d of docs) { const [doc, f] = d.split(':');
+      if (doc === 'boletas') { const w = S.semanas[S.semSel], todos = pagados(semRows(w)); await (f === 'pdf' ? pdfBoletas(w, todos, todos) : xlsBoletas(w, todos, todos)); }
+      else { const R = await cargarLib('reportes.js?v=' + VERSION_APP, 'KipuRep'); await R.generar(CM.alc, doc, f); } } }
+  finally { CAPTURA = null; }
+  return out;
+}
+const cmPeso = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const cmHtml = s => esc(s).split(/\n{2,}/).map(p => `<p style="margin:0 0 12px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+function cmCorreoHtml(cuerpo, firma) {
+  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111">${cmHtml(cuerpo)}${firma ? `<p style="margin:28px 0 0;width:300px;text-align:center;font-family:'Monotype Corsiva','Lucida Calligraphy',Georgia,serif;font-style:italic;font-size:12pt;color:#4B3A9C;line-height:1.35">${esc(firma).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
+}
+const b64 = async blob => { const r = await new Promise((ok, ko) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = ko; f.readAsDataURL(blob); }); return r.slice(r.indexOf(',') + 1); };
+const b64txt = s => { const u = new TextEncoder().encode(s); let t = ''; u.forEach(c => t += String.fromCharCode(c)); return btoa(t); };
+const encH = s => /[^\x20-\x7e]/.test(s) ? '=?UTF-8?B?' + b64txt(s) + '?=' : s;
+const lineas76 = s => s.replace(/.{76}/g, '$&\r\n');
+// Borrador .eml (X-Unsent): Outlook lo abre como un correo nuevo listo para enviar, con destinatarios, asunto, firma y adjuntos
+async function cmEml(m, adj) {
+  const b = 'kipu_' + Date.now().toString(36), H = [];
+  if (m.de) H.push('From: ' + m.de); H.push('To: ' + cmLista(m.para).join(', ')); if (cmLista(m.cc).length) H.push('Cc: ' + cmLista(m.cc).join(', '));
+  H.push('Subject: ' + encH(m.asunto), 'X-Unsent: 1', 'MIME-Version: 1.0'); if (m.alta) H.push('Importance: High', 'X-Priority: 1');
+  H.push(`Content-Type: multipart/mixed; boundary="${b}"`, '', `--${b}`, 'Content-Type: text/html; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', lineas76(b64txt(`<html><body>${cmCorreoHtml(m.cuerpo, m.firma)}</body></html>`)));
+  for (const a of adj) H.push(`--${b}`, `Content-Type: ${a.blob.type || 'application/octet-stream'}; name="${encH(a.nombre)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${encH(a.nombre)}"`, '', lineas76(await b64(a.blob)));
+  H.push(`--${b}--`, '');
+  return new Blob([H.join('\r\n')], {type:'message/rfc822'});
+}
+async function cmDescargar(lista) { for (const a of lista) { await guardarArchivo(a.nombre, a.blob, a.blob.type); await new Promise(r => setTimeout(r, 350)); } }
+async function cmCompartirNativo(titulo, texto, adj) {
+  if (esNativa()) { const {Filesystem, Share} = window.Capacitor.Plugins, files = [];
+    for (const a of adj) files.push((await Filesystem.writeFile({path:a.nombre, data:await b64(a.blob), directory:'CACHE'})).uri);
+    await Share.share({title:titulo, text:texto, files, dialogTitle:titulo}); return true; }
+  const files = adj.map(a => new File([a.blob], a.nombre, {type:a.blob.type}));
+  if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files, title:titulo, text:texto}); return true; }
+  return false;
+}
+const cmMovil = () => esNativa() || (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !!navigator.canShare);
+async function cmPreparar() {
+  const L = cmLeer(), msg = $('#cmMsg'); msg.textContent = '';
+  if (!L.docs.length) return msg.textContent = 'Marca al menos un archivo para enviar.';
+  if (CM.canal === 'correo') { const malos = [...cmLista(L.para), ...cmLista(L.cc), ...(L.de ? [L.de] : [])].filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (!cmLista(L.para).length) return msg.textContent = 'Escribe al menos un correo en "Para".';
+    if (malos.length) return msg.textContent = 'Revisa este correo: ' + malos[0] + '.'; }
+  const btn = $('#cmPreparar'), tx = btn.textContent; btn.disabled = true; btn.textContent = 'Preparando archivos…';
+  cmGuardar(true);
+  try { CM.archivos = await cmArmar(L.docs); } catch (e) { console.error(e); CM.archivos = null; }
+  finally { btn.disabled = false; btn.textContent = tx; }
+  if (!CM.archivos || CM.archivos.length < L.docs.length) return msg.textContent = 'No se pudieron preparar todos los archivos. Revisa tu conexión e inténtalo otra vez.';
+  const V = cmValores(CM.alc); CM.m = {...L, asunto:cmLlenar(L.asunto, V), cuerpo:cmLlenar(L.cuerpo, V), wa:cmLlenar(L.wa, V)};
+  const total = CM.archivos.reduce((s, a) => s + a.blob.size, 0), movil = cmMovil();
+  const opc = (act, t, d, prim) => `<button type="button" class="btn cm-op${prim ? ' primary' : ''}" data-act="${act}"><span><b>${t}</b><small>${d}</small></span></button>`;
+  const ops = CM.canal === 'correo' ? [
+      movil && opc('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', 1),
+      !movil && opc('pCmEml', 'Abrir en Outlook', 'Borrador con destinatarios, asunto, firma y adjuntos, listo para enviar (Outlook de escritorio).', 1),
+      opc('pCmGmail', 'Gmail', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
+      opc('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
+      opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.')]
+    : [movil && opc('pCmShare', 'Compartir en WhatsApp', 'Envía los archivos; el mensaje se copia para que lo pegues si WhatsApp no lo muestra.', 1),
+      opc('pCmWa', 'Abrir WhatsApp' + (movil ? ' (solo mensaje)' : ''), movil ? 'Abre el chat con el mensaje; adjunta los archivos desde el celular.' : 'Abre WhatsApp con el mensaje y descarga los archivos para que los arrastres al chat.', !movil)];
+  const listo = $('#cmListo'); listo.hidden = false;
+  listo.innerHTML = `<h3 class="sec">Listo para enviar · ${CM.archivos.length} archivo${CM.archivos.length === 1 ? '' : 's'} (${cmPeso(total)})</h3>
+    <ul class="cm-arch">${CM.archivos.map((a, i) => `<li><span class="rep-ext rep-${a.nombre.split('.').pop()}">${a.nombre.split('.').pop() === 'xlsx' ? 'XLS' : a.nombre.split('.').pop().toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="muted">${cmPeso(a.blob.size)}</span><button type="button" class="btn ghost" data-act="pCmBajar" data-i="${i}">Descargar</button></li>`).join('')}</ul>
+    ${CM.canal === 'correo' ? `<p class="cm-asunto"><span class="muted">Asunto:</span> ${esc(CM.m.asunto)}</p>` : ''}
+    <div class="cm-ops">${ops.filter(Boolean).join('')}</div>`;
+  listo.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+const cmCopiar = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
+async function cmAccion(act, t) {
+  const A = CM && CM.archivos; if (!CM || !CM.m || !A) return;
+  const L = cmLeer(), V = cmValores(CM.alc), m = CM.m = {...L, asunto:cmLlenar(L.asunto, V), cuerpo:cmLlenar(L.cuerpo, V), wa:cmLlenar(L.wa, V)};   // lo último que se escribió
+  const texto = m.cuerpo + (m.firma ? '\n\n' + m.firma : ''), para = cmLista(m.para).join(','), cc = cmLista(m.cc).join(',');
+  if (act === 'pCmBajar') return guardarArchivo(A[+t.dataset.i].nombre, A[+t.dataset.i].blob, A[+t.dataset.i].blob.type);
+  if (act === 'pCmEml') { const eml = await cmEml(m, A); await guardarArchivo(m.asunto.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) + '.eml', eml, 'message/rfc822');
+    return toast('Abre el archivo .eml descargado: Outlook lo muestra como un correo nuevo, con adjuntos, listo para enviar.'); }
+  if (act === 'pCmShare') { const wa = CM.canal === 'wa';
+    const copia = wa ? m.wa : [cmLista(m.para).join('; '), cmLista(m.cc).length ? 'CC: ' + cmLista(m.cc).join('; ') : ''].filter(Boolean).join('\n'); await cmCopiar(copia);
+    try { if (!(await cmCompartirNativo(m.asunto, wa ? m.wa : texto, A))) return toast('Este dispositivo no permite compartir archivos. Usa otra opción.'); toast(wa ? 'Mensaje copiado: pégalo en el chat si no aparece.' : 'Destinatarios copiados: pégalos en "Para".'); }
+    catch (e) { if (!/abort|cancel/i.test(String(e && (e.name || e.message)))) toast('No se pudo compartir.'); } return; }
+  const abrir = u => { const v = window.open(u, '_blank'); if (!v && !esNativa()) toast('El navegador bloqueó la ventana nueva: permite ventanas emergentes para Kipu.'); };
+  if (act === 'pCmGmail') abrir('https://mail.google.com/mail/?view=cm&fs=1' + (m.de ? '&authuser=' + encodeURIComponent(m.de) : '') + '&to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&su=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
+  if (act === 'pCmOutlookWeb') abrir((/@(outlook|hotmail|live|msn)\./i.test(m.de) ? 'https://outlook.live.com/mail/0/deeplink/compose' : 'https://outlook.office.com/mail/deeplink/compose') + '?to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
+  if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
+  if (act === 'pCmWa') abrir('https://wa.me/' + (m.num || '') + '?text=' + encodeURIComponent(m.wa));
+  if (!(act === 'pCmWa' && cmMovil())) { await cmDescargar(A); toast('Se descargaron los archivos: adjúntalos ' + (act === 'pCmWa' ? 'en el chat.' : 'al correo.')); }
+}
+
 // Vistas de planilla
 VIEWS.trabajadores = function () {
   const list = Object.entries(S.obreros).sort((a, b) => (a[1].nombres || '').localeCompare(b[1].nombres || ''));
@@ -1953,7 +2121,7 @@ VIEWS.semanal = function () {
     <div class="card stat"><small>Aportes empleador</small><strong>${fmt0(r2(T.essalud + T.sctr))}</strong></div></div>`;
   h += `<div class="toolbar">${cl ? `<span class="pill ok">Cerrada${a ? ' · asiento 35-' + esc(a.num) : ''}</span>` : '<span class="pill warn">Abierta</span>'}
     <span class="muted">Semana N° ${nSem(w)} · del ${semTxt(w)}${w.obra ? ' · ' + esc(w.obra) : ''}</span>${w.ejemplo ? '<span class="pill">Ejemplo</span>' : ''}
-    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pReportes" data-alc="semana">Reportes</button><button class="btn" data-act="pBoletas">Ver boletas</button>
+    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pReportes" data-alc="semana">Reportes</button><button class="btn" data-act="pBoletas">Ver boletas</button><button class="btn" data-act="pCompartir" data-alc="semana"><svg class="ic"><use href="#i-share"/></svg>Compartir</button>
     <span class="mwrap"><button class="btn" data-act="menu" aria-haspopup="true" aria-expanded="false">Más acciones <svg class="ic" style="width:15px;height:15px"><use href="#i-more"/></svg></button><div class="menu" hidden>
       ${cl ? `<button class="danger" data-act="pReabrir" data-label="Reabrir semana">Reabrir semana</button>` : `<button class="danger" data-act="pDelSem" data-label="Eliminar semana">Eliminar semana</button>`}</div></span>
     ${cl ? '' : `<button class="btn primary" data-act="pCerrar">Cerrar y contabilizar</button>`}</span></div>`;
@@ -1984,7 +2152,7 @@ function tablaConceptos(filas, T, extra) {
 }
 VIEWS.consolidado = function () {
   const C = consolidar(), T = C.T, abiertas = C.ws.filter(([, w]) => !w.cerrada).length;
-  let h = head('Consolidado mensual de planilla', `Suma de las semanas que terminan en ${perTxt()}, por trabajador.`, `<button class="btn primary" data-act="pReportes" data-alc="mes">Reportes</button>`);
+  let h = head('Consolidado mensual de planilla', `Suma de las semanas que terminan en ${perTxt()}, por trabajador.`, `<button class="btn" data-act="pCompartir" data-alc="mes"><svg class="ic"><use href="#i-share"/></svg>Compartir</button><button class="btn primary" data-act="pReportes" data-alc="mes">Reportes</button>`);
   if (!C.filas.length) return h + `<div class="card empty"><b>Sin planillas en ${perTxt()}</b>Crea y llena las semanas en “Planilla semanal”; aquí verás el acumulado del mes.</div>`;
   h += `<div class="stats"><div class="card stat"><small>Semanas</small><strong>${C.ws.length}${abiertas ? ` <span class="pill acc">${abiertas} abierta${abiertas > 1 ? 's' : ''}</span>` : ''}</strong></div>
     <div class="card stat"><small>Total bruto</small><strong>${fmt0(T.bruto)}</strong></div><div class="card stat"><small>Neto pagado</small><strong>${fmt0(T.neto)}</strong></div>
@@ -2484,6 +2652,11 @@ document.addEventListener('click', async e => {
     try { await (act === 'pPdfBol' ? pdfBoletas(w, rows, todos) : xlsBoletas(w, rows, todos)); } catch (x) { toast('No se pudo generar el archivo.'); } finally { t.disabled = false; t.textContent = tx; } return; }
   if (act === 'pReportes') return reportesModal(t.dataset.alc);
   if (act === 'pRep') return generarReporte(t);
+  if (act === 'pCompartir') return compartirModal(t.dataset.alc);
+  if (act === 'pCmCanal') { CM.canal = t.dataset.c; document.querySelectorAll('[data-act=pCmCanal]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; $('#cmListo').hidden = true; CM.m = null; $('#cmMsg').textContent = ''; return; }
+  if (act === 'pCmGuardar') return cmGuardar();
+  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa)$/.test(act)) return cmAccion(act, t);
   if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
@@ -2513,9 +2686,11 @@ document.addEventListener('change', e => {
   else { let v = Math.max(0, r2(el.value)); if (k === 'med' || k === 'fer' || k === 'lic') v = Math.min(7, Math.round(v)); if (k === 'rei') v = Math.min(7, Math.round(v * 2) / 2); fila[k] = v; }
   S.semanas = {...S.semanas, [id]:doc}; CALC = null; enq(() => put('semanas', id, doc)); if (DB) schedule();
 });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.cmdoc && $('#cmListo')) { $('#cmListo').hidden = true; CM.m = null; } });
 document.addEventListener('submit', e => { const f = e.target;
   if (f.id === 'obrForm') guardarObr(f);
   if (f.id === 'semForm') guardarSem();
+  if (f.id === 'cmForm') cmPreparar();
   if (f.id === 'cfgForm') { const c = JSON.parse(JSON.stringify(cfgP())), n = id => r2($('#' + id).value);
     Object.keys(CATS).forEach(k => c.cat[k] = {jb:n('cj-' + k), buc:n('cb-' + k)}); Object.keys(c.bae).forEach(k => c.bae[k] = n('cbae-' + k));
     Object.keys(c.afp).forEach(k => c.afp[k] = {ap:n('ca-' + k + '-ap'), pr:n('ca-' + k + '-pr'), co:n('ca-' + k + '-co')});
@@ -2668,7 +2843,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v30';
+const VERSION_APP = 'kipu-v31';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
