@@ -2129,7 +2129,7 @@ async function cmArmar(docs) {
   return out;
 }
 const cmPeso = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-const cmHtml = s => esc(s).split(/\n{2,}/).map(p => `<p style="margin:0 0 12px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+const cmHtml = s => esc(s).split(/\n{2,}/).map(p => `<p style="margin:0 0 12px">${p.replace(/\n/g, '<br>').replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`)}</p>`).join('');
 function cmCorreoHtml(cuerpo, firma) {
   return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111">${cmHtml(cuerpo)}${firma ? `<p style="margin:28px 0 0;width:300px;text-align:center;font-family:'Monotype Corsiva','Lucida Calligraphy',Georgia,serif;font-style:italic;font-size:12pt;color:#4B3A9C;line-height:1.35">${esc(firma).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
 }
@@ -2185,6 +2185,7 @@ async function cmPreparar() {
   const ops = CM.canal === 'correo' ? [
       movil && opc('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', 1, ICO_SIS('i-share')),
       !esNativa() && opc('pCmOutlook', pc ? 'Borrador en Outlook (app)' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos y abre tu Outlook: ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook: ábrelo y presiona Enviar.', !movil, ICO_OUTLOOK),
+      opc('pCmOneDrive', 'Correo con enlaces de OneDrive', pc ? 'Sube los archivos a tu OneDrive y arma el borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Sube los archivos a tu OneDrive y abre tu app de correo con un enlace por archivo en el mensaje.', 0, ICO_ONEDRIVE),
       opc('pCmGmail', 'Gmail', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.', 0, ICO_GMAIL),
       opc('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.', 0, ICO_OUTLOOK),
       opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.'),
@@ -2255,7 +2256,15 @@ async function cmAccion(act, t) {
     try { b.textContent = 'Conectando con Microsoft…'; MS_ACT = act; await msToken();
       const V = cmValores(CM.alc), carpeta = ['Kipu', V.obra || 'Obra', CM.alc === 'semana' ? `Semana ${V.semana} (${V.del} a ${V.al})` : `${V.Mes} ${V.anio}`];
       const links = await odSubir(carpeta, A, (i, n) => { b.textContent = `Subiendo ${i} de ${n}…`; });
-      const txt = m.wa + '\n\n' + links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
+      const lista = links.map(l => '• ' + l.nombre + '\n' + l.url).join('\n');
+      if (CM.canal === 'correo') { const cuerpo = m.cuerpo + '\n\nPuede abrir o descargar los archivos desde estos enlaces:\n' + lista;
+        if (cmPc()) { b.textContent = 'Creando el borrador…'; await msBorrador({...m, cuerpo}, []); try { location.href = 'ms-outlook:'; } catch (e) {} }
+        else location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(cuerpo + (m.firma ? '\n\n' + m.firma : ''));
+        $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
+          <p>Carpeta ${esc(carpeta.join(' / '))}. ${cmPc() ? 'El borrador con los enlaces está en <b>Borradores</b> de tu Outlook: ábrelo y presiona <b>Enviar</b>.' : 'Se abrió tu app de correo con los enlaces en el mensaje.'}</p>
+          <ul class="cm-links">${links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nombre)}</a></li>`).join('')}</ul>${cmPc() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}</div>`;
+        return toast(cmPc() ? 'Borrador con enlaces creado en Outlook.' : 'Correo con enlaces listo para enviar.'); }
+      const txt = m.wa + '\n\n' + lista;
       await cmCopiar(txt);
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos en tu OneDrive · ${links.length} enlace${links.length === 1 ? '' : 's'}</b>
         <p>Carpeta ${esc(carpeta.join(' / '))}. El mensaje con los enlaces está copiado; si WhatsApp no lo muestra, pégalo en el chat.</p>
@@ -3032,7 +3041,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v39';
+const VERSION_APP = 'kipu-v40';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
