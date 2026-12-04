@@ -2289,6 +2289,12 @@ async function cmCompartirNativo(titulo, texto, adj) {
 }
 const cmPc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),   // también la app instalada en Windows
  cmOlk = () => cmPc() || esNativa(),   // puede abrir la app de Outlook instalada (ms-outlook:)
+ cmAbrirOlk = async () => {   // PC: protocolo ms-outlook:. APK: abre la app por su paquete (ms-outlook:// sin ruta deja una pantalla negra)
+   if (!esNativa()) { try { location.href = 'ms-outlook:'; } catch (e) {} return; }
+   const P = window.Capacitor?.Plugins?.AbrirApp;
+   if (P) { try { if ((await P.abrir({paquete:'com.microsoft.office.outlook'})).abierta) return; } catch (e) {} return toast('No se encontró la app de Outlook. Abre el borrador en Outlook en la web.'); }
+   try { location.href = 'ms-outlook://emails'; } catch (e) {}
+ },
  cmComparte = () => esNativa() || !!navigator.canShare;
 const cmMovil = () => esNativa() || (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !!navigator.canShare);
 async function cmPreparar() {
@@ -2368,7 +2374,7 @@ async function cmAccion(act, t) {
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Borrador creado en tu Outlook${cta ? ' (' + esc(cta) + ')' : ''}</b>
         <p>Está en <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo, revísalo y presiona <b>Enviar</b>: así sale como un correo tuyo y llega sin problemas.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${cmOlk() ? `<button type="button" class="btn" data-act="pCmOlk">${ICO_OUTLOOK}Abrir Outlook</button>` : ''}${msg.webLink ? `<a class="btn" href="${esc(msg.webLink)}" target="_blank" rel="noopener">Abrirlo en Outlook en la web</a>` : ''}<button type="button" class="btn ghost" data-act="pCmMsSalir">Usar otra cuenta</button></div></div>`;
-      if (cmOlk()) { try { location.href = esNativa() ? 'ms-outlook://' : 'ms-outlook:'; } catch (e) {} toast('Borrador creado: en Outlook, ve a Borradores y presiona Enviar.'); }
+      if (cmOlk()) { cmAbrirOlk(); toast('Borrador creado: en Outlook, ve a Borradores y presiona Enviar.'); }
       else if (msg.webLink && !window.open(msg.webLink, '_blank')) toast('Borrador creado. Presiona "Abrirlo en Outlook en la web" para enviarlo.'); else toast('Borrador creado en Outlook, con los adjuntos.'); }
     catch (e) { console.error(e); $('#cmMsg').textContent = (e && e.message) || 'No se pudo crear el borrador en Outlook.'; }
     finally { t.disabled = false; b.textContent = tx; } return; }
@@ -2388,7 +2394,7 @@ async function cmAccion(act, t) {
   if (act === 'pCmOutlookWeb') abrir((/@(outlook|hotmail|live|msn)\./i.test(m.de) ? 'https://outlook.live.com/mail/0/deeplink/compose' : 'https://outlook.office.com/mail/deeplink/compose') + '?to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
   if (act === 'pCmWa') { const n1 = m.nums[0] || ''; if (cmPc()) location.href = 'whatsapp://send?' + (n1 ? 'phone=' + n1 + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + n1 + '?text=' + encodeURIComponent(m.wa)); }
-  if (act === 'pCmOlk') { location.href = esNativa() ? 'ms-outlook://' : 'ms-outlook:'; return; }
+  if (act === 'pCmOlk') { cmAbrirOlk(); return; }
   if (act === 'pCmPegar') { t.disabled = true;
     try { await cmDescargar(A); await new Promise(r => setTimeout(r, 600));
       location.href = 'kipu-copiar:?' + A.map(a => 'f=' + encodeURIComponent(a.nombre)).join('&') + '&t=' + encodeURIComponent(m.wa) + (m.nums.length ? '&n=' + m.nums.join(',') : '');
@@ -3187,7 +3193,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v48';
+const VERSION_APP = 'kipu-v49';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

@@ -35,6 +35,11 @@
         </provider>
     </application>
 
+    <!-- Apps que Kipu puede abrir (Android 11+ exige declararlas) -->
+    <queries>
+        <package android:name="com.microsoft.office.outlook" />
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
