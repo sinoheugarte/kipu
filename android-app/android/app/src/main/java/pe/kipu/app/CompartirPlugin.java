@@ -79,6 +79,47 @@ public class CompartirPlugin extends Plugin {
         }
     }
 
+    /** Copia archivos del caché de Kipu a Descargas/Kipu (sin permisos en Android 10+). Devuelve los nombres guardados. */
+    @PluginMethod
+    public void guardar(PluginCall call) {
+        new Thread(() -> {
+            try {
+                JSArray rutas = call.getArray("archivos", new JSArray());
+                JSArray nombres = new JSArray();
+                for (int i = 0; i < rutas.length(); i++) {
+                    File f = new File(Uri.parse(rutas.getString(i)).getPath());
+                    Uri u = FileProvider.getUriForFile(getActivity(), getContext().getPackageName() + ".fileprovider", f);
+                    String tipo = getContext().getContentResolver().getType(u);
+                    if (tipo == null) tipo = "application/octet-stream";
+                    java.io.OutputStream o;
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        android.content.ContentValues v = new android.content.ContentValues();
+                        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
+                        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, tipo);
+                        v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Kipu");
+                        Uri d = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                        if (d == null) throw new Exception("No se pudo crear el archivo en Descargas");
+                        o = getContext().getContentResolver().openOutputStream(d);
+                    } else {
+                        File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Kipu");
+                        dir.mkdirs();
+                        o = new java.io.FileOutputStream(new File(dir, f.getName()));
+                    }
+                    java.io.InputStream in = new java.io.FileInputStream(f);
+                    byte[] b = new byte[65536]; int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                    in.close(); o.close();
+                    nombres.put(f.getName());
+                }
+                JSObject r = new JSObject();
+                r.put("nombres", nombres);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        }).start();
+    }
+
     @ActivityCallback
     private void volvio(PluginCall call, ActivityResult r) {
         if (call == null) return;

@@ -1549,6 +1549,8 @@ async function guardarCta(f) {
 async function guardarArchivo(filename, data, mime) {
   if (CAPTURA) { CAPTURA.push({nombre:filename, blob:data instanceof Blob ? data : new Blob([data], {type:mime})}); return; }
   if (esNativa()) {
+    try { const blob = data instanceof Blob ? data : new Blob([data], {type:mime}); if (await apkDescargas([{nombre:filename, blob}])) return toast('Guardado en Descargas/Kipu: ' + filename); }
+    catch (e) { console.error(e); }   // si falla, se ofrece compartir
     try { const {Filesystem, Share} = window.Capacitor.Plugins, blob = data instanceof Blob ? data : new Blob([data], {type:mime});
       const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
       const f = await Filesystem.writeFile({path:filename, data:b64, directory:'CACHE'});
@@ -2302,6 +2304,13 @@ async function cmEml(m, adj) {
   H.push(`--${b}--`, '');
   return new Blob([H.join('\r\n')], {type:'message/rfc822'});
 }
+// APK: escribe los archivos en el caché y los copia a Descargas/Kipu. Devuelve true si se guardaron
+async function apkDescargas(lista) {
+  const P = window.Capacitor && window.Capacitor.Plugins, F = P && P.Filesystem, C = P && P.Compartir;
+  if (!esNativa() || !F || !C || !C.guardar) return false;
+  const uris = []; for (const a of lista) uris.push((await F.writeFile({path:a.nombre, data:await b64(a.blob), directory:'CACHE'})).uri);
+  await C.guardar({archivos:uris}); return true;
+}
 async function cmDescargar(lista) { for (const a of lista) { await guardarArchivo(a.nombre, a.blob, a.blob.type); await new Promise(r => setTimeout(r, 350)); } }
 // Íconos que identifican cada medio (las marcas van con su color propio)
 const ICO_WA = '<svg class="cm-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#25D366"/><path fill="#fff" d="M12 4.6a7.4 7.4 0 0 0-6.4 11.2l-1 3.6 3.7-1a7.4 7.4 0 1 0 3.7-13.8zm4.3 10.4c-.2.5-1 1-1.5 1-.4.1-.9.1-1.4-.1l-1.3-.4c-2.2-1-3.6-3.2-3.7-3.3-.1-.2-.9-1.2-.9-2.2s.6-1.6.8-1.9c.2-.2.4-.3.6-.3h.4c.1 0 .3 0 .5.4l.7 1.6v.4l-.2.4-.3.3c-.1.1-.2.2-.1.4.1.2.6 1 1.2 1.6.8.7 1.5 1 1.7 1.1.2.1.4.1.5-.1l.7-.8c.1-.2.3-.2.5-.1l1.5.7c.2.1.4.2.4.3.1.1.1.6-.1 1z"/></svg>';
@@ -2365,7 +2374,7 @@ async function cmPreparar() {
     adv = [!movil && op('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos.', ICO_SIS('i-down')),
       op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
   } else {
-    const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
+    const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : nat ? 'Guarda los archivos en Descargas/Kipu y abre el chat con el mensaje: adjúntalos con el clip.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
     const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', L.nums.length > 1 ? `Abre uno por uno los chats de tus ${L.nums.length} contactos y pega los archivos solos (también Excel y PowerPoint). En cada uno revisa y presiona Enviar.` : L.nums.length ? `Abre el chat de +${L.nums[0]} y pega todos los archivos solos (también Excel y PowerPoint). Solo revisa y presiona Enviar.` : 'Copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: haz clic en cada chat al que quieras enviarlos y se pegan solos.', ICO_WA);
     top = pegar || (comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : nat ? 'Abre WhatsApp con los archivos: elige uno o varios contactos y envía.' : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa);
     mas = [pegar && comparte && op('pCmShare', 'Compartir de Windows', 'Elige WhatsApp y el contacto. Solo pasan PDF; Excel y PowerPoint no.', ICO_SIS('i-share')), (comparte || pegar) && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
@@ -2434,6 +2443,11 @@ async function cmAccion(act, t) {
   if (act === 'pCmGmail') abrir('https://mail.google.com/mail/?view=cm&fs=1' + (m.de ? '&authuser=' + encodeURIComponent(m.de) : '') + '&to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&su=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
   if (act === 'pCmOutlookWeb') abrir((/@(outlook|hotmail|live|msn)\./i.test(m.de) ? 'https://outlook.live.com/mail/0/deeplink/compose' : 'https://outlook.office.com/mail/deeplink/compose') + '?to=' + encodeURIComponent(para) + (cc ? '&cc=' + encodeURIComponent(cc) : '') + '&subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto));
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
+  if (act === 'pCmWa' && esNativa()) { const bt = t.querySelector('b'), btx = bt ? bt.textContent : ''; if (bt) bt.textContent = 'Guardando en Descargas…'; t.disabled = true; let ok = false;
+    try { ok = await apkDescargas(A); } catch (e) { console.error(e); } finally { t.disabled = false; if (bt) bt.textContent = btx; }
+    if (!ok) $('#cmMsg').textContent = 'No se pudieron guardar los archivos en Descargas. Usa "WhatsApp con los archivos".';
+    abrir('https://wa.me/' + (m.nums[0] || '') + '?text=' + encodeURIComponent(m.wa));
+    return toast(ok ? `${A.length === 1 ? 'El archivo quedó' : 'Los ' + A.length + ' archivos quedaron'} en Descargas/Kipu: en el chat toca el clip, Documento, y búscalos ahí.` : 'Se abrió WhatsApp solo con el mensaje.'); }
   if (act === 'pCmWa') { const n1 = m.nums[0] || ''; if (cmPc()) location.href = 'whatsapp://send?' + (n1 ? 'phone=' + n1 + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + n1 + '?text=' + encodeURIComponent(m.wa)); }
   if (act === 'pCmOlk') { cmAbrirOlk(); return; }
   if (act === 'pCmPegar') { t.disabled = true;
@@ -3234,7 +3248,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v59';
+const VERSION_APP = 'kipu-v60';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
