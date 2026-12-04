@@ -471,6 +471,7 @@ img{max-width:100%}
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
 <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -1752,7 +1753,93 @@ table.bo tbody tr:hover td{background:#fff}
 .cm-ico{width:20px;height:20px;flex:none}.cm-arch li[draggable]{cursor:grab}.cm-arch li[draggable]:hover{background:var(--surface-2)}.cm-arch li.cm-falta{background:var(--warn-bg)}
 .cm-arr-ayuda{display:flex;gap:6px;align-items:center;margin:0 0 8px}.cm-arr-ayuda .ic{width:16px;height:16px;flex:none}.cm-links{margin:6px 0 0;padding-left:18px}.cm-links a{color:var(--accent);word-break:break-all}.cm-op .cm-ico{margin-top:1px}.btn .cm-ico{width:18px;height:18px}.seg .cm-ico{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
 .cm-op.armed{outline:2px solid var(--warn);outline-offset:1px}
-.cm-op b{display:block;font-size:13.5px}.cm-op small{display:block;font-size:11.5px;font-weight:400;opacity:.85;margin-top:2px}`;
+.cm-op b{display:block;font-size:13.5px}.cm-op small{display:block;font-size:11.5px;font-weight:400;opacity:.85;margin-top:2px}
+.modal:has(#cmForm){width:min(1180px,100%)}
+.cm-tit{display:flex;flex-direction:column;gap:2px;min-width:0}.cm-tit small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-body{gap:14px;background:var(--bg)}
+.cm-canales{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cm-canal{position:relative;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s,transform .1s ease-out}
+.cm-canal:hover{border-color:var(--line-2)}.cm-canal:active{transform:scale(.99)}
+.cm-canal.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cm-canal-ico{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--surface-2);flex:none}
+.cm-canal-ico .cm-ico{width:24px;height:24px}
+.cm-canal-t{display:flex;flex-direction:column;min-width:0}.cm-canal-t b{font-size:14.5px;font-weight:600}.cm-canal-t small{font-size:12px;color:var(--muted)}
+.cm-canal-ok{margin-left:auto;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--field);flex:none}
+.cm-canal.on .cm-canal-ok{border-color:var(--accent);background:radial-gradient(circle,var(--accent) 0 4px,transparent 5px)}
+.cm-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+.cm-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.cm-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.cm-side{position:sticky;top:0;min-width:0}
+.cm-h{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600;margin:0 0 12px}
+.cm-n{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.cm-h-aux{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+.cm-docs{display:flex;flex-direction:column;gap:0}
+.cm-doc{border:0;border-radius:0;padding:9px 0;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.cm-doc+.cm-doc{border-top:1px solid var(--line)}
+.cm-doc-n{font-size:13.5px;font-weight:500}
+.cm-f{border-radius:999px;padding:3px 10px 3px 4px;transition:border-color .15s,background .15s}
+.cm-f input{position:absolute;opacity:0;pointer-events:none}
+.cm-f:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.cm-f .rep-ext{border-radius:999px;width:32px}
+.cm-f:not(:has(input:checked)) .rep-ext{filter:grayscale(1);opacity:.55}
+.cm-env{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:10px}
+.cm-row{display:flex;align-items:center;gap:0;margin:0}
+.cm-row+.cm-row{border-top:1px solid var(--line)}
+.cm-row>span{width:64px;flex:none;padding:0 12px;font-size:12.5px;color:var(--muted)}
+.cm-row input{flex:1;min-width:0;height:38px;border:0;border-radius:0;background:transparent;padding:0 12px 0 0;font:inherit;font-size:13.5px;color:var(--ink);box-shadow:none}
+.cm-row:focus-within{background:var(--surface-2)}.cm-row input:focus{outline:none}
+.cm-txt{width:100%;border:1px solid var(--field);border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px;line-height:1.5;resize:vertical;background:var(--surface);color:var(--ink)}
+.cm-txt:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cm-det{margin-top:10px}.cm-det summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--ink-2);padding:4px 0;list-style:none;display:flex;align-items:center;gap:6px}
+.cm-det summary::before{content:"";width:6px;height:6px;border-right:1.7px solid currentColor;border-bottom:1.7px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
+.cm-det[open] summary::before{transform:rotate(45deg)}.cm-det summary::-webkit-details-marker{display:none}
+.cm-det .cm-txt{margin-top:6px}
+.cm-sw{display:inline-flex;align-items:center;gap:10px;margin-top:12px;font-size:13.5px;cursor:pointer;position:relative}
+.cm-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.cm-sw-t{width:34px;height:20px;border-radius:999px;background:var(--line-2);position:relative;transition:background .2s;flex:none}
+.cm-sw-t::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s cubic-bezier(.3,1.4,.6,1)}
+.cm-sw input:checked+.cm-sw-t{background:var(--accent)}.cm-sw input:checked+.cm-sw-t::after{transform:translateX(14px)}
+.cm-sw input:focus-visible+.cm-sw-t{outline:2px solid var(--accent);outline-offset:2px}
+.cm-nota{font-size:12px;color:var(--muted);margin:8px 0 0}
+.cm-vars{font-size:12px;color:var(--muted);margin:0;line-height:1.9}.cm-vars code{font:500 11.5px "IBM Plex Mono",monospace;background:var(--surface-2);border-radius:5px;padding:2px 5px;color:var(--ink-2)}
+.cm-vista{border-radius:10px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px}
+.cm-mail-h{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.cm-mail-l{display:flex;gap:8px;min-width:0;color:var(--ink-2)}.cm-mail-l span{color:var(--muted);width:30px;flex:none}.cm-mail-l b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-mail-as{font-size:14px;font-weight:600;margin-top:4px;display:flex;gap:6px;align-items:center}
+.cm-imp{display:grid;place-items:center;width:16px;height:16px;border-radius:4px;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700;flex:none}
+.cm-mail i,.cm-wa i{color:var(--bad);font-style:normal}
+.cm-mail-adj{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}
+.cm-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 3px;border:1px solid var(--line);border-radius:7px;font-size:11.5px;background:var(--surface-2)}
+.cm-chip .rep-ext{width:26px;height:18px;font-size:8.5px;border-radius:4px}
+.cm-mail-c{padding:10px 12px 12px;font-size:12.5px;line-height:1.5;max-height:190px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
+.cm-mail-c p{margin:0 0 8px}.cm-mail-f{font-family:'Monotype Corsiva','Lucida Calligraphy',Georgia,serif;font-style:italic;color:#6B5BD2;text-align:center;width:220px}
+.cm-wa{background:color-mix(in srgb,#25D366 6%,var(--surface-2))}
+.cm-wa-top{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:12.5px;font-weight:500;border-bottom:1px solid var(--line);background:var(--surface)}
+.cm-wa-top .cm-ico{width:20px;height:20px}
+.cm-wa-chat{display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:12px;max-height:260px;overflow:auto}
+.cm-wa-b{max-width:88%;padding:7px 10px;border-radius:10px 10px 2px 10px;background:color-mix(in srgb,#25D366 22%,var(--surface));font-size:12.5px;line-height:1.45;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.cm-wa-doc{display:flex;align-items:center;gap:8px;font-weight:500}.cm-wa-doc .rep-ext{width:28px;height:30px;font-size:8.5px;border-radius:5px}
+.cm-prep{width:100%;height:42px;font-size:14px;gap:8px}
+.cm-listo-h{display:flex;align-items:baseline;justify-content:space-between;margin:16px 0 8px;font-size:13.5px}.cm-listo-h span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cm-arr-nota{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.cm-grip{width:8px;height:14px;flex:none;background:radial-gradient(circle,var(--muted) 1.2px,transparent 1.6px) 0 0/4px 4.6px;opacity:.8}
+.cm-arch li{padding:6px 4px 6px 10px}.cm-arch .btn.icon{width:30px;height:30px}
+.cm-arch li[draggable]:active{cursor:grabbing}
+.cm-peso{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cm-top{width:100%;height:auto;margin-top:12px;padding:12px 14px;justify-content:flex-start;gap:12px;text-align:left;white-space:normal;border-radius:12px}
+.cm-top .cm-ico{width:26px;height:26px;background:#fff;border-radius:7px;padding:2px}
+.cm-top b{display:block;font-size:14.5px}.cm-top small{display:block;font-size:12px;font-weight:400;opacity:.9;margin-top:2px}
+.cm-otras{display:flex;flex-direction:column;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cm-sub{font-size:11.5px;font-weight:600;color:var(--muted);padding:8px 12px 4px}
+.cm-otras .cm-op,.cm-adv .cm-op{display:flex;width:100%;align-items:center;gap:12px;padding:9px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer;height:auto;border-radius:0}
+.cm-otras .cm-sub+.cm-op{border-top:0}
+.cm-otras .cm-op:hover,.cm-adv .cm-op:hover{background:var(--surface-2)}
+.cm-op>span{flex:1;min-width:0}.cm-op b{font-size:13.5px;font-weight:500}.cm-op small{font-size:12px;color:var(--muted);opacity:1}
+.cm-op-fl{width:16px;height:16px;color:var(--muted);flex:none}
+.cm-op.armed{outline:2px solid var(--warn);outline-offset:-2px;background:var(--warn-bg)}
+.cm-adv{margin-top:10px}.cm-adv .cm-op{border:1px solid var(--line);border-radius:10px;margin-top:6px}
+.cm-ok{margin-top:12px}
+@media (max-width:860px){.cm-grid{grid-template-columns:1fr}.cm-side{position:static}.cm-canal{padding:10px}.cm-canal-t small{display:none}.cm-canal-ico{width:34px;height:34px}}`;
 (() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
 const BO_ANCHO = [14.89, 10.44, 13, 9.44, 17.33, 11.89, 21.44, 13];   // anchos de columna del modelo (caracteres de Excel)
 // N° de semana de la obra: la semana 1 es la del ingreso del primer trabajador (de lunes a domingo); sin fechas de ingreso, la semana del año
@@ -2088,26 +2175,59 @@ function compartirModal(alc) {
   if (alc === 'mes' && !consolidar().filas.length) return toast('No hay planillas en ' + perTxt() + '.');
   const P = cmPlantilla(alc), V = cmValores(alc), sel = new Set(P.docs);
   CM = {alc, canal:'correo', archivos:null};
-  const per_ = alc === 'mes' ? perTxt() : 'Semana N° ' + nSem(w) + ' · del ' + semTxt(w);
-  const docs = CM_DOCS[alc].map(([id, n, fs]) => `<div class="cm-doc"><b>${n}</b><div class="cm-fmts">${fs.map(f => `<label class="cm-f"><input type="checkbox" data-cmdoc="${id}:${f}" ${sel.has(id + ':' + f) ? 'checked' : ''}><span class="rep-ext rep-${f}">${f === 'xlsx' ? 'XLS' : f.toUpperCase()}</span>${CM_FMT[f]}</label>`).join('')}</div></div>`).join('');
-  openModal(`<header><h2>Compartir · ${esc(per_)}</h2></header><form id="cmForm" novalidate><div class="body">
-    <div class="seg" role="tablist" aria-label="Medio de envío" style="margin-bottom:14px"><button type="button" class="btn on" role="tab" aria-selected="true" data-act="pCmCanal" data-c="correo">${ICO_SIS()}Correo</button><button type="button" class="btn" role="tab" aria-selected="false" data-act="pCmCanal" data-c="wa">${ICO_WA}WhatsApp</button></div>
-    <h3 class="sec" style="margin-top:0">Archivos a enviar</h3><div class="cm-docs">${docs}</div>
-    <div id="cmCorreo"><h3 class="sec">Correo</h3><div class="fields">
-      <label class="f"><span>De (tu correo)</span><input id="cmDe" type="email" autocomplete="email" value="${esc(P.de)}" placeholder="tucorreo@empresa.com"></label>
-      <label class="f"><span>Para</span><input id="cmPara" value="${esc(P.para)}" placeholder="correo1@…; correo2@…"></label>
-      <label class="f wide"><span>CC</span><input id="cmCc" value="${esc(P.cc)}" placeholder="Opcional. Separa varios correos con punto y coma"></label>
-      <label class="f wide"><span>Asunto</span><input id="cmAsunto" value="${esc(P.asunto)}"></label>
-      <label class="f wide"><span>Mensaje</span><textarea id="cmCuerpo" rows="9">${esc(P.cuerpo)}</textarea></label>
-      <label class="f wide"><span>Firma</span><textarea id="cmFirma" rows="4" placeholder="Nombre&#10;Cargo&#10;Empresa&#10;Teléfono">${esc(P.firma)}</textarea></label></div>
-      <label class="cm-alta"><input type="checkbox" id="cmAlta" ${P.alta ? 'checked' : ''}> Importancia alta</label></div>
-    <div id="cmWa" hidden><h3 class="sec">WhatsApp</h3><div class="fields">
-      <label class="f"><span>Número (opcional)</span><input id="cmNum" inputmode="tel" value="${esc(P.num)}" placeholder="51 999 999 999"></label>
-      <label class="f wide"><span>Mensaje</span><textarea id="cmWaTxt" rows="5">${esc(P.wa)}</textarea></label></div></div>
-    <p class="muted cm-ayuda">Puedes usar {obra}, {empresa}${alc === 'semana' ? ', {semana}, {del}, {al}' : ''}, {mes}, {Mes} y {anio}: se reemplazan al enviar. Ahora: {obra} = ${esc(V.obra)}${alc === 'semana' ? ', {semana} = ' + V.semana : ''}.</p>
-    <div id="cmListo" hidden></div></div>
-    <footer><span class="msg" id="cmMsg"></span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="pCmGuardar">Guardar plantilla</button><button class="btn primary" type="submit" id="cmPreparar">Preparar envío</button></span></footer></form>`);
+  const per_ = alc === 'mes' ? 'Consolidado de ' + perTxt() : 'Semana N° ' + nSem(w) + ' · ' + V.del + ' al ' + V.al;
+  const docs = CM_DOCS[alc].map(([id, n, fs]) => `<div class="cm-doc"><span class="cm-doc-n">${n}</span><div class="cm-fmts">${fs.map(f => `<label class="cm-f"><input type="checkbox" data-cmdoc="${id}:${f}" ${sel.has(id + ':' + f) ? 'checked' : ''}><span class="rep-ext rep-${f}">${f === 'xlsx' ? 'XLS' : f.toUpperCase()}</span>${CM_FMT[f]}</label>`).join('')}</div></div>`).join('');
+  const vars = ['{obra}', '{empresa}', ...(alc === 'semana' ? ['{semana}', '{del}', '{al}'] : []), '{mes}', '{Mes}', '{anio}'];
+  const canal = (c, ico, t, d, on) => `<button type="button" class="cm-canal${on ? ' on' : ''}" role="tab" aria-selected="${on}" data-act="pCmCanal" data-c="${c}"><span class="cm-canal-ico">${ico}</span><span class="cm-canal-t"><b>${t}</b><small>${d}</small></span><span class="cm-canal-ok" aria-hidden="true"></span></button>`;
+  openModal(`<header><div class="cm-tit"><h2>Compartir planilla</h2><small>${esc(per_)} · ${esc(V.obra)}</small></div></header><form id="cmForm" class="cm" novalidate><div class="body cm-body">
+    <div class="cm-canales" role="tablist" aria-label="Medio de envío">${canal('correo', ICO_SIS(), 'Correo', 'Outlook, Gmail o enlaces de OneDrive', true)}${canal('wa', ICO_WA, 'WhatsApp', 'App de Windows o del celular', false)}</div>
+    <div class="cm-grid"><div class="cm-col">
+      <section class="cm-card"><h3 class="cm-h"><span class="cm-n">1</span>Archivos<span class="cm-h-aux" id="cmCuenta"></span></h3><div class="cm-docs">${docs}</div></section>
+      <section class="cm-card" id="cmCorreo"><h3 class="cm-h"><span class="cm-n">2</span>Mensaje</h3>
+        <div class="cm-env">
+          <label class="cm-row"><span>De</span><input id="cmDe" type="email" autocomplete="email" value="${esc(P.de)}" placeholder="tucorreo@hotmail.com"></label>
+          <label class="cm-row"><span>Para</span><input id="cmPara" value="${esc(P.para)}" placeholder="correo1@…; correo2@…"></label>
+          <label class="cm-row"><span>CC</span><input id="cmCc" value="${esc(P.cc)}" placeholder="Opcional · separa con punto y coma"></label>
+          <label class="cm-row"><span>Asunto</span><input id="cmAsunto" value="${esc(P.asunto)}"></label></div>
+        <textarea id="cmCuerpo" class="cm-txt" rows="9" aria-label="Mensaje del correo">${esc(P.cuerpo)}</textarea>
+        <details class="cm-det"${P.firma ? '' : ' open'}><summary>Firma</summary><textarea id="cmFirma" class="cm-txt" rows="4" aria-label="Firma" placeholder="Nombre&#10;Cargo&#10;Empresa&#10;Teléfono">${esc(P.firma)}</textarea></details>
+        <label class="cm-sw"><input type="checkbox" id="cmAlta" ${P.alta ? 'checked' : ''}><span class="cm-sw-t" aria-hidden="true"></span>Importancia alta</label></section>
+      <section class="cm-card" id="cmWa" hidden><h3 class="cm-h"><span class="cm-n">2</span>Mensaje</h3>
+        <div class="cm-env"><label class="cm-row"><span>Número</span><input id="cmNum" inputmode="tel" value="${esc(P.num)}" placeholder="Opcional · 51 999 999 999"></label></div>
+        <textarea id="cmWaTxt" class="cm-txt" rows="6" aria-label="Mensaje de WhatsApp">${esc(P.wa)}</textarea>
+        <p class="cm-nota">Usa *texto* para negrita en WhatsApp.</p></section>
+      <p class="cm-vars">Se reemplazan al enviar: ${vars.map(v => `<code>${v}</code>`).join(' ')}</p>
+    </div>
+    <aside class="cm-side"><section class="cm-card cm-envio"><h3 class="cm-h"><span class="cm-n">3</span>Vista previa y envío</h3>
+      <div id="cmVista" class="cm-vista" aria-live="polite"></div>
+      <button class="btn primary cm-prep" type="submit" id="cmPreparar"><svg class="ic"><use href="#i-share"/></svg>Preparar archivos</button>
+      <div id="cmListo" hidden></div></section></aside></div></div>
+    <footer><span class="msg" id="cmMsg"></span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" data-act="pCmGuardar">Guardar plantilla</button></span></footer></form>`);
+  cmVista();
 }
+// Vista previa en vivo: cómo se verá el correo o el mensaje de WhatsApp
+function cmVista() {
+  const box = $('#cmVista'); if (!box || !CM) return;
+  const L = cmLeer(), V = cmValores(CM.alc), nom = {};
+  CM_DOCS[CM.alc].forEach(([id, n]) => nom[id] = n);
+  const chips = L.docs.map(d => { const [id, f] = d.split(':'); return `<span class="cm-chip"><span class="rep-ext rep-${f}">${f === 'xlsx' ? 'XLS' : f.toUpperCase()}</span>${esc(nom[id])}</span>`; }).join('');
+  const n = L.docs.length; if ($('#cmCuenta')) $('#cmCuenta').textContent = n ? n + ' seleccionado' + (n === 1 ? '' : 's') : 'Marca al menos uno';
+  if (CM.canal === 'wa') {
+    const t = esc(cmLlenar(L.wa, V)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+    box.innerHTML = `<div class="cm-wa"><div class="cm-wa-top">${ICO_WA}<span>${L.num ? '+' + esc(L.num) : 'Eliges el contacto al enviar'}</span></div><div class="cm-wa-chat">
+      ${L.docs.map(d => { const [id, f] = d.split(':'); return `<div class="cm-wa-b cm-wa-doc"><span class="rep-ext rep-${f}">${f === 'xlsx' ? 'XLS' : f.toUpperCase()}</span><span>${esc(nom[id])}</span></div>`; }).join('')}
+      ${t ? `<div class="cm-wa-b">${t}</div>` : ''}</div></div>`;
+    return;
+  }
+  const para = cmLista(L.para), cc = cmLista(L.cc), cuerpo = cmLlenar(L.cuerpo, V);
+  box.innerHTML = `<div class="cm-mail"><div class="cm-mail-h">
+      <div class="cm-mail-l"><span>Para</span><b>${para.length ? esc(para.join(', ')) : '<i>Falta el destinatario</i>'}</b></div>
+      ${cc.length ? `<div class="cm-mail-l"><span>CC</span>${esc(cc.join(', '))}</div>` : ''}
+      <div class="cm-mail-as">${L.alta ? '<span class="cm-imp" title="Importancia alta">!</span>' : ''}${esc(cmLlenar(L.asunto, V)) || '<i>Sin asunto</i>'}</div></div>
+    ${chips ? `<div class="cm-mail-adj">${chips}</div>` : ''}
+    <div class="cm-mail-c">${cmHtml(cuerpo)}${L.firma ? `<p class="cm-mail-f">${esc(L.firma).replace(/\n/g, '<br>')}</p>` : ''}</div></div>`;
+}
+function cmReiniciar() { const l = $('#cmListo'); if (l) { l.hidden = true; l.innerHTML = ''; } if (CM) CM.m = null; const b = $('#cmPreparar'); if (b) { b.classList.add('primary'); b.lastChild.textContent = 'Preparar archivos'; } }
 function cmLeer() {
   const v = id => ($('#' + id) || {}).value || '';
   return {de:v('cmDe').trim(), para:v('cmPara').trim(), cc:v('cmCc').trim(), firma:v('cmFirma').replace(/\s+$/, ''), num:v('cmNum').replace(/[^\d]/g, ''),
@@ -2181,32 +2301,43 @@ async function cmPreparar() {
   finally { btn.disabled = false; btn.textContent = tx; }
   if (!CM.archivos || CM.archivos.length < L.docs.length) return msg.textContent = 'No se pudieron preparar todos los archivos. Revisa tu conexión e inténtalo otra vez.';
   const V = cmValores(CM.alc); CM.m = {...L, asunto:cmLlenar(L.asunto, V), cuerpo:cmLlenar(L.cuerpo, V), wa:cmLlenar(L.wa, V)};
-  const total = CM.archivos.reduce((s, a) => s + a.blob.size, 0), movil = cmMovil();
-  const opc = (act, t, d, prim, ico = ICO_SIS()) => `<button type="button" class="btn cm-op${prim ? ' primary' : ''}" data-act="${act}">${ico}<span><b>${t}</b><small>${d}</small></span></button>`;
-  const pc = cmPc(), comparte = cmComparte();
-  const ops = CM.canal === 'correo' ? [
-      movil && opc('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', 1, ICO_SIS('i-share')),
-      !esNativa() && opc('pCmOutlook', pc ? 'Borrador en Outlook (app)' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos y abre tu Outlook: ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook: ábrelo y presiona Enviar.', !movil, ICO_OUTLOOK),
-      opc('pCmOneDrive', 'Correo con enlaces de OneDrive', pc ? 'Sube los archivos a tu OneDrive y arma el borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Sube los archivos a tu OneDrive y abre tu app de correo con un enlace por archivo en el mensaje.', 0, ICO_ONEDRIVE),
-      opc('pCmGmail', 'Gmail', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.', 0, ICO_GMAIL),
-      opc('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.', 0, ICO_OUTLOOK),
-      opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.'),
-      !movil && opc('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos; ábrelo y presiona Enviar.', 0, ICO_SIS('i-down')),
-      !esNativa() && opc('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Ojo: con cuentas Hotmail, Microsoft puede rechazarlo como spam; si rebota, usa el borrador.', 0, ICO_OUTLOOK)]
-    : [comparte && opc('pCmShare', 'WhatsApp con los archivos', pc ? 'Se abre Compartir de Windows: elige WhatsApp y el contacto, y los archivos se envían directo. El mensaje se copia para que lo pegues.' : 'Elige WhatsApp y el contacto: los archivos se envían directo. El mensaje se copia para que lo pegues.', 1, ICO_WA),
-      (pc || esNativa()) && opc('pCmOneDrive', 'WhatsApp con enlaces de OneDrive', 'Sube los archivos a tu OneDrive y envía un enlace para abrir o descargar cada uno. Sirve para Excel y PowerPoint de cualquier tamaño.', 0, ICO_ONEDRIVE),
-      opc('pCmWa', 'Abrir WhatsApp (solo mensaje)', pc ? 'Abre la app de WhatsApp con el mensaje y descarga los archivos para que los arrastres al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', !comparte, ICO_WA)];
+  const total = CM.archivos.reduce((s, a) => s + a.blob.size, 0), movil = cmMovil(), pc = cmPc(), comparte = cmComparte(), nat = esNativa();
+  const oficina = CM.archivos.filter(a => /\.(xlsx|pptx)$/i.test(a.nombre));
+  if (pc) for (const a of CM.archivos) if (!a.durl && a.blob.size < 15 * 1048576) a.durl = 'data:' + (a.blob.type || 'application/octet-stream') + ';base64,' + await b64(a.blob);   // para arrastrarlo fuera del navegador
+  const op = (act, t, d, ico = ICO_SIS()) => ({act, t, d, ico});
+  let top, mas = [], adv = [];
+  if (CM.canal === 'correo') {
+    const borr = !nat && op('pCmOutlook', pc ? 'Borrador en Outlook' : 'Crear borrador en Outlook', pc ? 'Arma el correo con destinatarios, firma y todos los adjuntos, y abre tu Outlook. Ve a Borradores y presiona Enviar.' : 'Arma el correo con todos los adjuntos en Borradores de tu Outlook. Ábrelo y presiona Enviar.', ICO_OUTLOOK);
+    top = movil ? op('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', ICO_SIS('i-share')) : borr;
+    mas = [movil && borr, op('pCmOneDrive', 'Con enlaces de OneDrive', pc ? 'Borrador en Outlook con un enlace por archivo, sin adjuntos pesados.' : 'Tu app de correo con un enlace por archivo.', ICO_ONEDRIVE),
+      op('pCmGmail', 'Gmail', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_GMAIL),
+      op('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo listo y descarga los archivos para adjuntarlos.', ICO_OUTLOOK),
+      op('pCmMailto', 'Otra app de correo', 'Abre tu app de correo y descarga los archivos.')];
+    adv = [!movil && op('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos.', ICO_SIS('i-down')),
+      !nat && op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
+  } else {
+    const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
+    top = comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa;
+    mas = [comparte && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
+      pc && oficina.length && op('pCmBajarOf', 'Descargar Excel y PowerPoint', 'Luego arrástralos al chat desde Descargas (Ctrl + J).', ICO_SIS('i-down'))];
+  }
+  const fila = o => `<button type="button" class="cm-op" data-act="${o.act}">${o.ico}<span><b>${o.t}</b><small>${o.d}</small></span><svg class="ic cm-op-fl"><use href="#i-chev"/></svg></button>`;
+  mas = mas.filter(Boolean); adv = adv.filter(Boolean);
+  const ext = a => a.nombre.split('.').pop().toLowerCase();
+  const btn2 = $('#cmPreparar'); btn2.classList.remove('primary'); btn2.lastChild.textContent = 'Volver a preparar';
   const listo = $('#cmListo'); listo.hidden = false;
-  listo.innerHTML = `<h3 class="sec">Listo para enviar · ${CM.archivos.length} archivo${CM.archivos.length === 1 ? '' : 's'} (${cmPeso(total)})</h3>
-    ${pc ? `<p class="muted cm-ayuda cm-arr-ayuda"><svg class="ic"><use href="#i-down"/></svg>Arrastra cada archivo con el mouse y suéltalo en el chat de WhatsApp o en tu correo: se adjunta tal cual, también Excel y PowerPoint.</p>` : ''}
-    <ul class="cm-arch">${CM.archivos.map((a, i) => `<li${pc ? ` draggable="true" data-cmarr="${i}" title="Arrástralo al chat de WhatsApp o a tu correo"` : ''}><span class="rep-ext rep-${a.nombre.split('.').pop()}">${a.nombre.split('.').pop() === 'xlsx' ? 'XLS' : a.nombre.split('.').pop().toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="muted">${cmPeso(a.blob.size)}</span><button type="button" class="btn ghost" data-act="pCmBajar" data-i="${i}">Descargar</button></li>`).join('')}</ul>
-    ${CM.canal === 'correo' ? `<p class="cm-asunto"><span class="muted">Asunto:</span> ${esc(CM.m.asunto)}</p>` : ''}
-    <div class="cm-ops">${ops.filter(Boolean).join('')}</div><div id="cmRes"></div>`;
+  listo.innerHTML = `<div class="cm-listo-h"><b>${CM.archivos.length} archivo${CM.archivos.length === 1 ? '' : 's'} listo${CM.archivos.length === 1 ? '' : 's'}</b><span>${cmPeso(total)}</span></div>
+    ${pc ? `<p class="cm-nota cm-arr-nota"><span class="cm-grip" aria-hidden="true"></span>Arrastra un archivo de la lista y suéltalo en el chat de WhatsApp o en tu correo.</p>` : ''}
+    <ul class="cm-arch">${CM.archivos.map((a, i) => `<li${pc ? ` draggable="true" data-cmarr="${i}" title="Arrástralo al chat de WhatsApp o a tu correo"` : ''}>${pc ? '<span class="cm-grip" aria-hidden="true"></span>' : ''}<span class="rep-ext rep-${ext(a)}">${ext(a) === 'xlsx' ? 'XLS' : ext(a).toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="cm-peso">${cmPeso(a.blob.size)}</span><button type="button" class="btn icon ghost" data-act="pCmBajar" data-i="${i}" aria-label="Descargar ${esc(a.nombre)}"><svg class="ic"><use href="#i-down"/></svg></button></li>`).join('')}</ul>
+    ${top ? `<button type="button" class="btn primary cm-top" data-act="${top.act}">${top.ico}<span><b>${top.t}</b><small>${top.d}</small></span></button>` : ''}
+    ${mas.length ? `<div class="cm-otras"><span class="cm-sub">Otras formas</span>${mas.map(fila).join('')}</div>` : ''}
+    ${adv.length ? `<details class="cm-det cm-adv"><summary>Opciones avanzadas</summary>${adv.map(fila).join('')}</details>` : ''}
+    <div id="cmRes"></div>`;
   listo.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 // Arrastrar un archivo de la lista fuera del navegador (al chat de WhatsApp, al correo o al escritorio)
 document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-cmarr]'); if (!li || !CM || !CM.archivos) return;
-  const a = CM.archivos[+li.dataset.cmarr]; if (!a) return; a.url = a.url || URL.createObjectURL(a.blob);
+  const a = CM.archivos[+li.dataset.cmarr]; if (!a) return; a.url = a.durl || a.url || URL.createObjectURL(a.blob);
   e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${a.blob.type || 'application/octet-stream'}:${a.nombre}:${a.url}`); e.dataTransfer.setData('text/plain', a.nombre); });
 const cmCopiar = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
 async function cmAccion(act, t) {
@@ -2254,6 +2385,7 @@ async function cmAccion(act, t) {
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
   if (act === 'pCmWa') { if (cmPc()) location.href = 'whatsapp://send?' + (m.num ? 'phone=' + m.num + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + (m.num || '') + '?text=' + encodeURIComponent(m.wa)); }
   if (act === 'pCmOlk') { location.href = 'ms-outlook:'; return; }
+  if (act === 'pCmBajarOf') { await cmDescargar(A.filter(a => /\.(xlsx|pptx)$/i.test(a.nombre))); return toast('Descargados. Abre Descargas (Ctrl + J) y arrástralos al chat de WhatsApp.'); }
   if (act === 'pCmOneDrive') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
     try { b.textContent = 'Conectando con Microsoft…'; MS_ACT = act; await msToken();
       const V = cmValores(CM.alc), carpeta = ['Kipu', V.obra || 'Obra', CM.alc === 'semana' ? `Semana ${V.semana} (${V.del} a ${V.al})` : `${V.Mes} ${V.anio}`];
@@ -2854,9 +2986,9 @@ document.addEventListener('click', async e => {
   if (act === 'pRep') return generarReporte(t);
   if (act === 'pCompartir') return compartirModal(t.dataset.alc);
   if (act === 'pCmCanal') { CM.canal = t.dataset.c; document.querySelectorAll('[data-act=pCmCanal]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; $('#cmListo').hidden = true; CM.m = null; $('#cmMsg').textContent = ''; return; }
+    $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; cmReiniciar(); $('#cmMsg').textContent = ''; cmVista(); return; }
   if (act === 'pCmGuardar') return cmGuardar();
-  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk|OneDrive)$/.test(act)) return cmAccion(act, t);
+  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk|OneDrive|BajarOf)$/.test(act)) return cmAccion(act, t);
   if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
@@ -2886,7 +3018,8 @@ document.addEventListener('change', e => {
   else { let v = Math.max(0, r2(el.value)); if (k === 'med' || k === 'fer' || k === 'lic') v = Math.min(7, Math.round(v)); if (k === 'rei') v = Math.min(7, Math.round(v * 2) / 2); fila[k] = v; }
   S.semanas = {...S.semanas, [id]:doc}; CALC = null; enq(() => put('semanas', id, doc)); if (DB) schedule();
 });
-document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.cmdoc && $('#cmListo')) { $('#cmListo').hidden = true; CM.m = null; } });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.cmdoc && $('#cmListo')) cmReiniciar(); if (e.target.closest && e.target.closest('#cmForm')) cmVista(); });
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#cmForm')) cmVista(); });
 document.addEventListener('submit', e => { const f = e.target;
   if (f.id === 'obrForm') guardarObr(f);
   if (f.id === 'semForm') guardarSem();
@@ -3043,7 +3176,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v41';
+const VERSION_APP = 'kipu-v42';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
