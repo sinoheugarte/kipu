@@ -1723,7 +1723,11 @@ table.bo tbody tr:hover td{background:#fff}
 .rep-xlsx{background:#1D6F42}.rep-pptx{background:#C4502A}.rep-pdf{background:#B42318}.rep-html{background:#1F3F99}`;
 (() => { const st = document.createElement('style'); st.textContent = BOL_CSS; document.head.appendChild(st); })();
 const BO_ANCHO = [14.89, 10.44, 13, 9.44, 17.33, 11.89, 21.44, 13];   // anchos de columna del modelo (caracteres de Excel)
-const nSem = w => +w.num || semNum(w.inicio);
+// N° de semana de la obra: la semana 1 es la del ingreso del primer trabajador (de lunes a domingo); sin fechas de ingreso, la semana del año
+const lunesDe = iso => { let d = iso; while (dow(d) !== 1) d = addD(d, -1); return d; };
+const inicioObra = () => Object.values(S.obreros || {}).map(o => o.ingreso).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || '')).sort()[0];
+const semObra = iso => { const i0 = inicioObra(); if (!i0 || i0 > addD(iso, 6)) return semNum(iso); return Math.round((Date.parse(lunesDe(iso)) - Date.parse(lunesDe(i0))) / 6048e5) + 1; };
+const nSem = w => +w.num || semObra(w.inicio);
 const fGuion = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '';
 const semLargo = w => `SEMANA N° ${nSem(w)} del (${fGuion(w.inicio)} AL ${fGuion(w.fin)})`;
 const bMon = x => +r2(x) ? nf2(x) : '-';
@@ -2412,7 +2416,7 @@ function semModal() {
   let ini = ult ? addD(ult, 7) : per() + '-01'; while (dow(ini) !== 1) ini = addD(ini, 1);
   openModal(`<header><h2>Nueva semana de planilla</h2></header><form id="semForm"><div class="body"><div class="fields">
     <label class="f"><span>Lunes de inicio</span><input type="date" id="sIni" value="${ini}" required></label>
-    <label class="f"><span>N° de semana</span><input type="number" id="sNum" min="1" max="99" value="${(() => { const u = Object.values(S.semanas).sort((a, b) => a.inicio.localeCompare(b.inicio)).pop(); return u && semNum(ini) !== 1 ? Math.min(99, nSem(u) + 1) : semNum(ini); })()}"></label>
+    <label class="f"><span>N° de semana</span><input type="number" id="sNum" min="1" max="999" value="${Math.min(999, semObra(ini))}" title="Se cuenta desde la semana de ingreso del primer trabajador"></label>
     <label class="f wide"><span>Obra</span><input id="sObra" value="${esc(cfg.obra || '')}" placeholder="Ej. Edificio multifamiliar Los Pinos"></label></div>
     <p class="muted" style="margin:0;font-size:12.5px">La semana va de lunes a domingo y se consolida en el mes en que termina. El tareo se carga con la jornada completa (${cfg.jorLV} h de lunes a viernes y ${cfg.jorSab} h el sábado) para cada trabajador activo; luego corriges faltas, tardanzas y descansos.</p></div>
     <footer><span class="msg" id="sMsg"></span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Crear semana</button></span></footer></form>`);
@@ -2423,7 +2427,7 @@ async function guardarSem() {
   const id = 'w' + ini; if (S.semanas[id]) return msg.textContent = 'Esa semana ya existe.';
   const filas = {}, fin = addD(ini, 6);
   Object.entries(S.obreros).forEach(([k, o]) => { if (o.activo !== false && (!o.cese || o.cese >= ini) && (!o.ingreso || o.ingreso <= fin)) filas[k] = {h:progDia(cfg)}; });
-  const num = Math.round(+($('#sNum') || {}).value) || 0, w = {inicio:ini, fin, obra, filas, cerrada:false, ...(num >= 1 && num <= 99 ? {num} : {})};
+  const num = Math.round(+($('#sNum') || {}).value) || 0, w = {inicio:ini, fin, obra, filas, cerrada:false, ...(num >= 1 && num <= 999 ? {num} : {})};
   try { await put('semanas', id, w); if (obra !== (cfg.obra || '')) await putConfig('planilla', {...cfg, obra});
     S.semSel = id; const [y, m] = w.fin.split('-'); S.y = +y; S.m = +m; $('#selMes').value = S.m; $('#selAnio').value = S.y; closeModal(); render(); toast('Semana creada.'); }
   catch (e) { msg.textContent = failMsg(e); }
@@ -2471,7 +2475,7 @@ document.addEventListener('click', async e => {
     if (!rows.length) return toast('No hay trabajadores con días en esta semana.');
     const oid = act === 'pBoleta' ? `data-oid="${t.dataset.oid}"` : '';
     openModal(`<header><h2>${rows.length > 1 ? 'Boletas de pago · ' + rows.length + ' trabajadores' : 'Boleta de pago'}</h2></header><div class="body">
-      <div class="toolbar" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><span>N° de semana en la boleta</span><input id="bolNum" type="number" min="1" max="99" value="${nSem(w)}" style="width:80px" ${puedeEditar() ? '' : 'disabled'}></label>
+      <div class="toolbar" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><span>N° de semana en la boleta</span><input id="bolNum" type="number" min="1" max="999" value="${nSem(w)}" style="width:80px" ${puedeEditar() ? '' : 'disabled'}></label>
       <span class="muted" style="font-size:12.5px">La descarga trae dos copias por hoja (empleador y trabajador), en A4 horizontal.${S.marca && S.marca.logo ? '' : ' Sube el logo y la firma en Empresa → Boletas de pago.'}</span></div>
       <div class="bols">${rows.map(r => boletaHTML(w, r, all.indexOf(r) + 1)).join('')}</div></div>
       <footer><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="close">Cerrar</button><button class="btn" data-act="pXlsBol" ${oid}>Descargar Excel</button><button class="btn primary" data-act="pPdfBol" ${oid}>Descargar PDF</button></span></footer>`); return; }
@@ -2490,7 +2494,7 @@ document.addEventListener('click', async e => {
 });
 // Boletas: N° de semana (repinta la vista previa) y distrito del encabezado
 document.addEventListener('change', async e => { const el = e.target;
-  if (el.id === 'bolNum') { const id = S.semSel, w = S.semanas[id], v = Math.round(+el.value); if (!w) return; if (!(v >= 1 && v <= 99)) { el.value = nSem(w); return toast('El N° de semana va de 1 a 99.'); }
+  if (el.id === 'bolNum') { const id = S.semSel, w = S.semanas[id], v = Math.round(+el.value); if (!w) return; if (!(v >= 1 && v <= 999)) { el.value = nSem(w); return toast('El N° de semana va de 1 a 999.'); }
     const { res, ...rest } = w; try { await put('semanas', id, {...rest, num:v}); const ws = S.semanas[id] || {...w, num:v}, all = pagados(semRows(ws)), b = $('.bols'), oid = ($('[data-act=pPdfBol]') || {dataset:{}}).dataset.oid;
       if (b) b.innerHTML = all.filter(r => !oid || r.id === oid).map(r => boletaHTML(ws, r, all.indexOf(r) + 1)).join(''); toast('N° de semana guardado.'); } catch (x) { toast(failMsg(x)); } return; }
   if (el.id === 'bmDist') { try { await putConfig('boleta', {...(S.marca || {}), dist:el.value.trim().toUpperCase()}); toast('Guardado.'); } catch (x) { toast(failMsg(x)); } }
@@ -2664,7 +2668,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v27';
+const VERSION_APP = 'kipu-v28';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
