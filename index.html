@@ -2,6 +2,7 @@
 <html lang="es-PE">
 <head>
 <meta charset="utf-8">
+<script>/* ventana de inicio de sesión de Outlook: al volver de Microsoft no se carga la app, Kipu la lee y la cierra */ if (window.opener && window.name === 'kipuMs' && /[?&](code|error)=/.test(location.search)) { document.write('<p style="font:15px system-ui,sans-serif;padding:28px">Conectando con Outlook…</p>'); window.stop(); }</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kipu · Contabilidad y planillas</title>
 <meta name="description" content="Kipu: contabilidad y planilla de construcción civil para empresas peruanas.">
@@ -1741,6 +1742,8 @@ table.bo tbody tr:hover td{background:#fff}
 .cm-nom{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .cm-arch .muted{font-size:12px;font-variant-numeric:tabular-nums}
 .cm-asunto{font-size:13px;margin:10px 0 0}
+.cm-ok{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--ok-bg);color:var(--ink)}
+.cm-ok p{margin:4px 0 10px;font-size:13px}
 .cm-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
 .cm-op{height:auto;justify-content:flex-start;text-align:left;padding:10px 12px;white-space:normal}
 .cm-op b{display:block;font-size:13.5px}.cm-op small{display:block;font-size:11.5px;font-weight:400;opacity:.85;margin-top:2px}`;
@@ -1934,6 +1937,63 @@ async function generarReporte(t) {
   finally { t.disabled = false; b.textContent = tx; }
 }
 
+// Outlook (cuenta personal de Microsoft): inicia sesión con OAuth2 + PKCE en una ventana emergente y crea el borrador con adjuntos vía Microsoft Graph.
+// El Id. de aplicación es público; no hay secretos. El permiso queda solo en este navegador (localStorage 'kipu-ms').
+const MSO = {cid:'f51b5b74-a40e-45a0-93ae-780b1eb9e13c', auth:'https://login.microsoftonline.com/consumers/oauth2/v2.0', graph:'https://graph.microsoft.com/v1.0',
+  scope:'openid offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite'};
+const msRedir = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const msLeer = () => { try { return JSON.parse(localStorage.getItem('kipu-ms') || 'null'); } catch (e) { return null; } };
+const msGuardar = t => { try { if (t) localStorage.setItem('kipu-ms', JSON.stringify(t)); else localStorage.removeItem('kipu-ms'); } catch (e) {} };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function msCanjear(params) {
+  const r = await fetch(MSO.auth + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({client_id:MSO.cid, scope:MSO.scope, ...params})});
+  const d = await r.json(); if (d.error) throw new Error(d.error_description || d.error);
+  const prev = msLeer() || {}; msGuardar({...prev, access:d.access_token, refresh:d.refresh_token || prev.refresh, exp:Date.now() + (d.expires_in || 3600) * 1000});
+}
+async function msLogin() {
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(32))), state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), prev = msLeer() || {};
+  const u = new URL(MSO.auth + '/authorize');
+  Object.entries({client_id:MSO.cid, response_type:'code', redirect_uri:msRedir(), scope:MSO.scope, code_challenge:challenge, code_challenge_method:'S256', state, response_mode:'query',
+    ...(prev.cuenta ? {login_hint:prev.cuenta} : {prompt:'select_account'})}).forEach(([k, v]) => u.searchParams.set(k, v));
+  const W = 500, H = 660, pop = window.open(u.toString(), 'kipuMs', `width=${W},height=${H},left=${Math.max(0, (screen.width - W) / 2)},top=${Math.max(0, (screen.height - H) / 2)}`);
+  if (!pop) throw new Error('El navegador bloqueó la ventana de Microsoft. Permite ventanas emergentes para Kipu e inténtalo otra vez.');
+  const href = await new Promise((ok, ko) => { const t = setInterval(() => {
+    if (pop.closed) { clearInterval(t); return ko(new Error('Se cerró la ventana de Microsoft sin terminar de iniciar sesión.')); }
+    try { if (pop.location.href.startsWith(msRedir()) && /[?&](code|error)=/.test(pop.location.search)) { const h = pop.location.href; clearInterval(t); pop.close(); ok(h); } } catch (e) {}   // aún en login.microsoftonline.com
+  }, 300); });
+  const p = new URL(href).searchParams;
+  if (p.get('error')) throw new Error(p.get('error') === 'access_denied' ? 'No se aceptó el permiso de Outlook.' : (p.get('error_description') || p.get('error')));
+  if (p.get('state') !== state) throw new Error('Respuesta de inicio de sesión inválida.');
+  await msCanjear({grant_type:'authorization_code', code:p.get('code'), redirect_uri:msRedir(), code_verifier:verifier});
+  const yo = await msG('me?$select=displayName,mail,userPrincipalName'); msGuardar({...msLeer(), cuenta:(yo.mail || yo.userPrincipalName || '').toLowerCase(), nombre:yo.displayName || ''});
+}
+async function msToken() {
+  const t = msLeer();
+  if (t && t.access && t.exp - Date.now() > 3 * 60e3) return t.access;
+  if (t && t.refresh) { try { await msCanjear({grant_type:'refresh_token', refresh_token:t.refresh}); return msLeer().access; } catch (e) {} }
+  await msLogin(); return msLeer().access;
+}
+async function msG(path, opt = {}) {
+  const r = await fetch(path.startsWith('http') ? path : MSO.graph + '/' + path, {...opt, headers:{Authorization:'Bearer ' + await msToken(), ...(opt.body && typeof opt.body === 'string' ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}});
+  if (r.status === 401) { const t = msLeer(); if (t) msGuardar({...t, access:null, exp:0}); throw new Error('La sesión de Outlook venció. Inténtalo otra vez.'); }
+  if (!r.ok) { let m = r.status + ''; try { m = (await r.json()).error.message || m; } catch (e) {} throw new Error('Outlook: ' + m); }
+  return r.status === 204 ? null : r.json();
+}
+// Crea el borrador en la carpeta Borradores con destinatarios, asunto, cuerpo con firma, importancia y adjuntos (los grandes, por sesión de carga)
+async function msBorrador(m, adj, avance) {
+  const dir = s => cmLista(s).map(address => ({emailAddress:{address}}));
+  const msg = await msG('me/messages', {method:'POST', body:JSON.stringify({subject:m.asunto, importance:m.alta ? 'high' : 'normal',
+    body:{contentType:'HTML', content:cmCorreoHtml(m.cuerpo, m.firma)}, toRecipients:dir(m.para), ccRecipients:dir(m.cc)})});
+  for (let i = 0; i < adj.length; i++) { const a = adj[i], tipo = a.blob.type || 'application/octet-stream'; avance && avance(i + 1, adj.length, a.nombre);
+    if (a.blob.size < 2.8 * 1048576) await msG(`me/messages/${msg.id}/attachments`, {method:'POST', body:JSON.stringify({'@odata.type':'#microsoft.graph.fileAttachment', name:a.nombre, contentType:tipo, contentBytes:await b64(a.blob)})});
+    else { const s = await msG(`me/messages/${msg.id}/attachments/createUploadSession`, {method:'POST', body:JSON.stringify({AttachmentItem:{attachmentType:'file', name:a.nombre, size:a.blob.size, contentType:tipo}})});
+      const T = 3 * 1048576; for (let o = 0; o < a.blob.size; o += T) { const fin = Math.min(a.blob.size, o + T);
+        const r = await fetch(s.uploadUrl, {method:'PUT', headers:{'Content-Type':'application/octet-stream', 'Content-Range':`bytes ${o}-${fin - 1}/${a.blob.size}`}, body:a.blob.slice(o, fin)});
+        if (!r.ok) throw new Error('Outlook: no se pudo subir ' + a.nombre + ' (' + r.status + ').'); } } }
+  return msg;
+}
+
 // Compartir por correo o WhatsApp: elige reportes y formatos, arma los archivos y abre el envío. Plantillas por empresa en config/correo
 const CM_DOCS = {
   semana:[['boletas', 'Boletas de pago', ['pdf', 'xlsx']], ['planilla', 'Planilla de cálculo', ['xlsx', 'pdf', 'pptx', 'html']], ['abonos', 'Montos a abonar', ['xlsx', 'pdf', 'pptx', 'html']]],
@@ -2047,17 +2107,18 @@ async function cmPreparar() {
   const opc = (act, t, d, prim) => `<button type="button" class="btn cm-op${prim ? ' primary' : ''}" data-act="${act}"><span><b>${t}</b><small>${d}</small></span></button>`;
   const ops = CM.canal === 'correo' ? [
       movil && opc('pCmShare', 'Compartir con los archivos', 'Elige Outlook o Gmail en tu celular. Los destinatarios se copian para que los pegues.', 1),
-      !movil && opc('pCmEml', 'Abrir en Outlook', 'Borrador con destinatarios, asunto, firma y adjuntos, listo para enviar (Outlook de escritorio).', 1),
+      !esNativa() && opc('pCmOutlook', 'Crear borrador en Outlook', 'Con tu cuenta de Outlook (Hotmail): deja el correo con destinatarios, firma y todos los adjuntos en Borradores, listo para enviar.', !movil),
       opc('pCmGmail', 'Gmail', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
       opc('pCmOutlookWeb', 'Outlook en la web', 'Abre el correo con los datos y descarga los archivos para que los adjuntes.'),
-      opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.')]
+      opc('pCmMailto', 'Otra app de correo', 'Abre tu app de correo con los datos y descarga los archivos.'),
+      !movil && opc('pCmEml', 'Archivo de borrador (.eml)', 'Para Outlook clásico: descarga el correo con los adjuntos; ábrelo y presiona Enviar.')]
     : [movil && opc('pCmShare', 'Compartir en WhatsApp', 'Envía los archivos; el mensaje se copia para que lo pegues si WhatsApp no lo muestra.', 1),
       opc('pCmWa', 'Abrir WhatsApp' + (movil ? ' (solo mensaje)' : ''), movil ? 'Abre el chat con el mensaje; adjunta los archivos desde el celular.' : 'Abre WhatsApp con el mensaje y descarga los archivos para que los arrastres al chat.', !movil)];
   const listo = $('#cmListo'); listo.hidden = false;
   listo.innerHTML = `<h3 class="sec">Listo para enviar · ${CM.archivos.length} archivo${CM.archivos.length === 1 ? '' : 's'} (${cmPeso(total)})</h3>
     <ul class="cm-arch">${CM.archivos.map((a, i) => `<li><span class="rep-ext rep-${a.nombre.split('.').pop()}">${a.nombre.split('.').pop() === 'xlsx' ? 'XLS' : a.nombre.split('.').pop().toUpperCase()}</span><span class="cm-nom" title="${esc(a.nombre)}">${esc(a.nombre)}</span><span class="muted">${cmPeso(a.blob.size)}</span><button type="button" class="btn ghost" data-act="pCmBajar" data-i="${i}">Descargar</button></li>`).join('')}</ul>
     ${CM.canal === 'correo' ? `<p class="cm-asunto"><span class="muted">Asunto:</span> ${esc(CM.m.asunto)}</p>` : ''}
-    <div class="cm-ops">${ops.filter(Boolean).join('')}</div>`;
+    <div class="cm-ops">${ops.filter(Boolean).join('')}</div><div id="cmRes"></div>`;
   listo.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 const cmCopiar = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
@@ -2065,6 +2126,16 @@ async function cmAccion(act, t) {
   const A = CM && CM.archivos; if (!CM || !CM.m || !A) return;
   const L = cmLeer(), V = cmValores(CM.alc), m = CM.m = {...L, asunto:cmLlenar(L.asunto, V), cuerpo:cmLlenar(L.cuerpo, V), wa:cmLlenar(L.wa, V)};   // lo último que se escribió
   const texto = m.cuerpo + (m.firma ? '\n\n' + m.firma : ''), para = cmLista(m.para).join(','), cc = cmLista(m.cc).join(',');
+  if (act === 'pCmMsSalir') { msGuardar(null); $('#cmRes').innerHTML = ''; return toast('Outlook desconectado de este navegador.'); }
+  if (act === 'pCmOutlook') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
+    try { b.textContent = 'Conectando con Outlook…'; await msToken(); const cta = (msLeer() || {}).cuenta || '';
+      b.textContent = 'Creando el borrador…'; const msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
+      $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Borrador creado en tu Outlook${cta ? ' (' + esc(cta) + ')' : ''}</b>
+        <p>Está en la carpeta <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo en Outlook, revísalo y presiona <b>Enviar</b>.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${msg.webLink ? `<a class="btn" href="${esc(msg.webLink)}" target="_blank" rel="noopener">Abrirlo en Outlook en la web</a>` : ''}<button type="button" class="btn ghost" data-act="pCmMsSalir">Usar otra cuenta</button></div></div>`;
+      toast('Borrador creado en Outlook, con los adjuntos.'); }
+    catch (e) { console.error(e); $('#cmMsg').textContent = (e && e.message) || 'No se pudo crear el borrador en Outlook.'; }
+    finally { t.disabled = false; b.textContent = tx; } return; }
   if (act === 'pCmBajar') return guardarArchivo(A[+t.dataset.i].nombre, A[+t.dataset.i].blob, A[+t.dataset.i].blob.type);
   if (act === 'pCmEml') { const eml = await cmEml(m, A); await guardarArchivo(m.asunto.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.eml', eml, 'message/rfc822');
     return toast('Abre el archivo .eml descargado: Outlook lo muestra como un correo nuevo, con adjuntos, listo para enviar.'); }
@@ -2656,7 +2727,7 @@ document.addEventListener('click', async e => {
   if (act === 'pCmCanal') { CM.canal = t.dataset.c; document.querySelectorAll('[data-act=pCmCanal]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; $('#cmListo').hidden = true; CM.m = null; $('#cmMsg').textContent = ''; return; }
   if (act === 'pCmGuardar') return cmGuardar();
-  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa)$/.test(act)) return cmAccion(act, t);
+  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir)$/.test(act)) return cmAccion(act, t);
   if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
@@ -2843,7 +2914,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v32';
+const VERSION_APP = 'kipu-v33';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
