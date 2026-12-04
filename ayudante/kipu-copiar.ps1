@@ -10,10 +10,25 @@ foreach ($kv in ($q -split '&')) {
   $k = $kv.Substring(0, $i); $v = [Uri]::UnescapeDataString($kv.Substring($i + 1).Replace('+', ' '))
   if ($k -eq 'f') { $nombres += [IO.Path]::GetFileName($v) } elseif ($k -eq 't') { $texto = $v } elseif ($k -eq 'n') { $num = ($v -replace '\D', '') }
 }
+# Aviso propio en la esquina inferior derecha: siempre visible, encima de todo y sin quitarle el foco a WhatsApp
+Add-Type -WarningAction SilentlyContinue -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+public class KipuAviso : System.Windows.Forms.Form {
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override System.Windows.Forms.CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080; return c; } }
+}
+'@
 function Avisar($titulo, $msg, $tipo = 'Info') {
-  $ni = New-Object System.Windows.Forms.NotifyIcon
-  $ni.Icon = [System.Drawing.SystemIcons]::Information; $ni.Visible = $true; $ni.Text = 'Kipu'
-  $ni.ShowBalloonTip(6000, $titulo, $msg, [System.Windows.Forms.ToolTipIcon]::$tipo); Start-Sleep -Seconds 7; $ni.Dispose()
+  $f = New-Object KipuAviso
+  $f.FormBorderStyle = 'None'; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.StartPosition = 'Manual'
+  $f.BackColor = [System.Drawing.Color]::FromArgb(14, 26, 56); $f.Size = New-Object System.Drawing.Size(400, 104)
+  $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $f.Location = New-Object System.Drawing.Point(($wa.Right - 416), ($wa.Bottom - 120))
+  $barra = New-Object System.Windows.Forms.Panel; $barra.BackColor = $(if ($tipo -eq 'Warning') { [System.Drawing.Color]::FromArgb(230, 160, 40) } else { [System.Drawing.Color]::FromArgb(37, 211, 102) }); $barra.SetBounds(0, 0, 5, 104)
+  $l1 = New-Object System.Windows.Forms.Label; $l1.Text = $titulo; $l1.ForeColor = [System.Drawing.Color]::White; $l1.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold); $l1.SetBounds(18, 12, 370, 24)
+  $l2 = New-Object System.Windows.Forms.Label; $l2.Text = $msg; $l2.ForeColor = [System.Drawing.Color]::FromArgb(205, 214, 240); $l2.Font = New-Object System.Drawing.Font('Segoe UI', 10); $l2.SetBounds(18, 40, 370, 58)
+  $f.Controls.AddRange(@($barra, $l1, $l2)); $f.Add_Click({ $f.Close() }); $l2.Add_Click({ $f.Close() })
+  $f.Show(); $fin = (Get-Date).AddSeconds(8)
+  while ($f.Visible -and (Get-Date) -lt $fin) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+  $f.Close()
 }
 if (-not $nombres.Count) { exit }
 $dl = (New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path
@@ -33,8 +48,8 @@ if (-not $hallados.Count) { Avisar 'Kipu' 'No encontré los archivos en Descarga
 $lista = New-Object System.Collections.Specialized.StringCollection
 foreach ($p in $hallados.Values) { [void]$lista.Add($p) }
 [System.Windows.Forms.Clipboard]::SetFileDropList($lista)
-$wa = 'whatsapp://send?' + ($(if ($num) { "phone=$num&" } else { '' })) + 'text=' + [Uri]::EscapeDataString($texto)
-try { Start-Process $wa } catch { try { Start-Process 'whatsapp:' } catch {} }
+if ($num) { $wa = "whatsapp://send?phone=$num&text=" + [Uri]::EscapeDataString($texto) } else { $wa = 'whatsapp:' }
+try { Start-Process $wa } catch {}
 $falta = $nombres.Count - $hallados.Count
 $extra = $(if ($falta) { " Faltaron $($falta): descárgalos otra vez." } else { '' })
 $pegado = $false
