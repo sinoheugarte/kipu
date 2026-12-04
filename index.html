@@ -2317,8 +2317,9 @@ async function cmPreparar() {
       !nat && op('pCmEnviar', 'Enviar directo desde Outlook', 'Sin abrir Outlook. Con Hotmail, Microsoft puede rechazarlo como spam.', ICO_OUTLOOK)];
   } else {
     const wa = op('pCmWa', 'Abrir WhatsApp', pc ? 'Abre la app con el mensaje; arrastra los archivos de la lista al chat.' : 'Abre el chat con el mensaje; adjunta los archivos desde el celular.', ICO_WA);
-    top = comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa;
-    mas = [comparte && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
+    const pegar = pc && op('pCmPegar', 'Copiar y pegar en WhatsApp', 'Descarga y copia todos los archivos (también Excel y PowerPoint) y abre WhatsApp: elige el chat y presiona Ctrl + V.', ICO_WA);
+    top = pegar || (comparte ? op('pCmShare', 'WhatsApp con los archivos', pc ? 'Compartir de Windows: elige WhatsApp y el contacto, y se envían directo.' + (oficina.length ? ' Excel y PowerPoint se arrastran aparte.' : '') : 'Elige WhatsApp y el contacto: los archivos se envían directo.', ICO_WA) : wa);
+    mas = [pegar && comparte && op('pCmShare', 'Compartir de Windows', 'Elige WhatsApp y el contacto. Solo pasan PDF; Excel y PowerPoint no.', ICO_SIS('i-share')), (comparte || pegar) && wa, (pc || nat) && op('pCmOneDrive', 'Con enlaces de OneDrive', 'Un enlace por archivo. Ideal para Excel y PowerPoint.', ICO_ONEDRIVE),
       pc && oficina.length && op('pCmBajarOf', 'Descargar Excel y PowerPoint', 'Luego arrástralos al chat desde Descargas (Ctrl + J).', ICO_SIS('i-down'))];
   }
   const fila = o => `<button type="button" class="cm-op" data-act="${o.act}">${o.ico}<span><b>${o.t}</b><small>${o.d}</small></span><svg class="ic cm-op-fl"><use href="#i-chev"/></svg></button>`;
@@ -2385,6 +2386,13 @@ async function cmAccion(act, t) {
   if (act === 'pCmMailto') location.href = 'mailto:' + encodeURIComponent(para).replace(/%2C/g, ',').replace(/%40/g, '@') + '?' + (cc ? 'cc=' + encodeURIComponent(cc) + '&' : '') + 'subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(texto);
   if (act === 'pCmWa') { if (cmPc()) location.href = 'whatsapp://send?' + (m.num ? 'phone=' + m.num + '&' : '') + 'text=' + encodeURIComponent(m.wa); else abrir('https://wa.me/' + (m.num || '') + '?text=' + encodeURIComponent(m.wa)); }
   if (act === 'pCmOlk') { location.href = 'ms-outlook:'; return; }
+  if (act === 'pCmPegar') { t.disabled = true;
+    try { await cmDescargar(A); await new Promise(r => setTimeout(r, 600));
+      location.href = 'kipu-copiar:?' + A.map(a => 'f=' + encodeURIComponent(a.nombre)).join('&') + '&t=' + encodeURIComponent(m.wa) + (m.num ? '&n=' + m.num : '');
+      $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Archivos copiados</b><p>Se abre WhatsApp con el mensaje: elige el chat, presiona <b>Ctrl + V</b> y luego <b>Enviar</b>. Los ${A.length} archivos se adjuntan juntos.</p>
+        <p class="cm-nota">¿No se abrió WhatsApp o no pega nada? Instala una sola vez el <b>ayudante de Kipu para Windows</b>: descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a intentarlo. La primera vez el navegador te preguntará si abre Kipu: marca <i>Permitir siempre</i>.</p>
+        <a class="btn" href="ayudante/instalar-ayudante-kipu.cmd" download="instalar-ayudante-kipu.cmd"><svg class="ic"><use href="#i-down"/></svg>Descargar el ayudante</a></div>`; }
+    finally { t.disabled = false; } return; }
   if (act === 'pCmBajarOf') { await cmDescargar(A.filter(a => /\.(xlsx|pptx)$/i.test(a.nombre))); return toast('Descargados. Abre Descargas (Ctrl + J) y arrástralos al chat de WhatsApp.'); }
   if (act === 'pCmOneDrive') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
     try { b.textContent = 'Conectando con Microsoft…'; MS_ACT = act; await msToken();
@@ -2988,7 +2996,7 @@ document.addEventListener('click', async e => {
   if (act === 'pCmCanal') { CM.canal = t.dataset.c; document.querySelectorAll('[data-act=pCmCanal]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     $('#cmCorreo').hidden = CM.canal !== 'correo'; $('#cmWa').hidden = CM.canal !== 'wa'; cmReiniciar(); $('#cmMsg').textContent = ''; cmVista(); return; }
   if (act === 'pCmGuardar') return cmGuardar();
-  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk|OneDrive|BajarOf)$/.test(act)) return cmAccion(act, t);
+  if (/^pCm(Bajar|Eml|Share|Gmail|OutlookWeb|Mailto|Wa|Outlook|MsSalir|Enviar|Olk|OneDrive|BajarOf|Pegar)$/.test(act)) return cmAccion(act, t);
   if (act === 'pBmSubir') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('La imagen pesa más de 8 MB. Usa una más liviana.');
       try { const k = t.dataset.k, im = await leerImagen(f, k === 'logo' ? 360 : 560, k === 'logo' ? 360 : 240); await putConfig('boleta', {...(S.marca || {}), [k]:im}); render(); toast(k === 'logo' ? 'Logo guardado.' : 'Firma guardada.'); }
@@ -3176,7 +3184,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v43';
+const VERSION_APP = 'kipu-v44';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
