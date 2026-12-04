@@ -2,7 +2,9 @@
 <html lang="es-PE">
 <head>
 <meta charset="utf-8">
-<script>/* ventana de inicio de sesión de Outlook: al volver de Microsoft no se carga la app, Kipu la lee y la cierra */ if (window.opener && window.name === 'kipuMs' && /[?&](code|error)=/.test(location.search)) { document.write('<p style="font:15px system-ui,sans-serif;padding:28px">Conectando con Outlook…</p>'); window.stop(); }</script>
+<script>/* ventana de inicio de sesión de Outlook: al volver de Microsoft no se carga la app, Kipu la lee y la cierra */ if (window.opener && window.name === 'kipuMs' && /[?&](code|error)=/.test(location.search)) { document.write('<p style="font:15px system-ui,sans-serif;padding:28px">Conectando con Outlook…</p>'); window.stop(); }
+/* en el celular el inicio de sesión vuelve a esta misma pestaña: se guarda la respuesta y se limpia la dirección antes de que cargue la app */
+else if (/[?&](code|error)=/.test(location.search)) { try { if (localStorage.getItem('kipu-ms-pkce')) { sessionStorage.setItem('kipu-ms-vuelta', location.search); history.replaceState(null, '', location.pathname); } } catch (e) {} }</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kipu · Contabilidad y planillas</title>
 <meta name="description" content="Kipu: contabilidad y planilla de construcción civil para empresas peruanas.">
@@ -866,7 +868,7 @@ async function iniciarSesion(user) {
   let ult = ''; try { ult = localStorage.getItem('kipu-empresa') || ''; } catch (e) {}
   const prev = SES.empresas.find(e => e.id === ult);
   if (!esAdmin() && SES.empresas.length === 1) return entrarEmpresa(SES.empresas[0]);
-  if (prev && SES.empresas.length && sessionStorage.getItem('kipu-volver') === '1') return entrarEmpresa(prev);
+  if (prev && SES.empresas.length && (sessionStorage.getItem('kipu-volver') === '1' || localStorage.getItem('kipu-ms-pend'))) return entrarEmpresa(prev);   // también al volver del inicio de sesión de Outlook
   pantallaEmpresas();
 }
 async function recargarEmpresas() {
@@ -906,7 +908,7 @@ function filtrarEmpresas(q) {
 }
 async function entrarEmpresa(emp) {
   try { localStorage.setItem('kipu-empresa', emp.id); sessionStorage.setItem('kipu-volver', '1'); } catch (e) {}
-  ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp); animarEntrada();
+  ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp); animarEntrada(); msReanudar();
   setTimeout(sugerirInstalar, 3500);
 }
 async function salir() { try { sessionStorage.removeItem('kipu-volver'); } catch (e) {} if (SES.canal) sb.removeChannel(SES.canal); await sb.auth.signOut(); location.reload(); }
@@ -1957,6 +1959,12 @@ async function msLogin() {
   const u = new URL(MSO.auth + '/authorize');
   Object.entries({client_id:MSO.cid, response_type:'code', redirect_uri:msRedir(), scope:MSO.scope, code_challenge:challenge, code_challenge_method:'S256', state, response_mode:'query',
     ...(prev.cuenta ? {login_hint:prev.cuenta} : {prompt:'select_account'})}).forEach(([k, v]) => u.searchParams.set(k, v));
+  if (msModoApp()) {   // celular o app instalada: sin ventana emergente; se va a Microsoft y se vuelve a Kipu con lo escrito en Compartir
+    localStorage.setItem('kipu-ms-pkce', JSON.stringify({verifier, state, t:Date.now()}));
+    if (CM && SES.empresa) localStorage.setItem('kipu-ms-pend', JSON.stringify({emp:SES.empresa.id, alc:CM.alc, canal:CM.canal, act:MS_ACT, view:S.view, semSel:S.semSel, y:S.y, m:S.m, campos:cmLeer(), t:Date.now()}));
+    try { sessionStorage.setItem('kipu-volver', '1'); } catch (e) {}
+    location.href = u.toString(); return new Promise(() => {});
+  }
   const W = 500, H = 660, pop = window.open(u.toString(), 'kipuMs', `width=${W},height=${H},left=${Math.max(0, (screen.width - W) / 2)},top=${Math.max(0, (screen.height - H) / 2)}`);
   if (!pop) throw new Error('El navegador bloqueó la ventana de Microsoft. Permite ventanas emergentes para Kipu e inténtalo otra vez.');
   const href = await new Promise((ok, ko) => { const t = setInterval(() => {
@@ -1968,6 +1976,41 @@ async function msLogin() {
   if (p.get('state') !== state) throw new Error('Respuesta de inicio de sesión inválida.');
   await msCanjear({grant_type:'authorization_code', code:p.get('code'), redirect_uri:msRedir(), code_verifier:verifier});
   const yo = await msG('me?$select=displayName,mail,userPrincipalName'); msGuardar({...msLeer(), cuenta:(yo.mail || yo.userPrincipalName || '').toLowerCase(), nombre:yo.displayName || ''});
+}
+let MS_ACT = '';   // acción de Compartir que pidió el inicio de sesión (para retomarla al volver de Microsoft)
+const msModoApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+// Al volver de Microsoft en la misma pestaña: canjea el código (una sola vez) y deja la cuenta conectada
+const MS_VUELTA = (async () => {
+  let q = null, pk = null;
+  try { q = sessionStorage.getItem('kipu-ms-vuelta'); pk = JSON.parse(localStorage.getItem('kipu-ms-pkce') || 'null'); sessionStorage.removeItem('kipu-ms-vuelta'); if (q) localStorage.removeItem('kipu-ms-pkce'); } catch (e) {}
+  if (!q || !pk) return null;
+  const p = new URLSearchParams(q);
+  try {
+    if (p.get('error')) throw new Error(p.get('error') === 'access_denied' ? 'No se aceptó el permiso de Outlook.' : (p.get('error_description') || p.get('error')));
+    if (p.get('state') !== pk.state) throw new Error('Respuesta de inicio de sesión inválida. Inténtalo otra vez.');
+    await msCanjear({grant_type:'authorization_code', code:p.get('code'), redirect_uri:msRedir(), code_verifier:pk.verifier});
+    const yo = await msG('me?$select=displayName,mail,userPrincipalName'); msGuardar({...msLeer(), cuenta:(yo.mail || yo.userPrincipalName || '').toLowerCase(), nombre:yo.displayName || ''});
+    return {ok:true};
+  } catch (e) { console.error(e); return {ok:false, error:(e && e.message) || 'No se pudo conectar con Outlook.'}; }
+})();
+// Ya cargada la empresa: vuelve a la semana o al mes, abre Compartir con lo que se había escrito y prepara los archivos otra vez
+async function msReanudar() {
+  let P = null; try { P = JSON.parse(localStorage.getItem('kipu-ms-pend') || 'null'); localStorage.removeItem('kipu-ms-pend'); } catch (e) {}
+  const R = await MS_VUELTA;
+  if (!R) return;
+  if (!P || !SES.empresa || P.emp !== SES.empresa.id || Date.now() - P.t > 30 * 60e3) return R.ok ? toast('Outlook conectado. Vuelve a Compartir para enviar.') : toast(R.error);
+  if (P.alc === 'semana' && !S.semanas[P.semSel]) return toast(R.ok ? 'Outlook conectado, pero la semana ya no está. Ábrela y vuelve a Compartir.' : R.error);
+  S.semSel = P.semSel; S.y = P.y; S.m = P.m; $('#selMes').value = S.m; $('#selAnio').value = S.y; if (P.view) S.view = P.view; render();
+  compartirModal(P.alc); if (!CM) return;
+  const c = P.campos || {}, pon = (id, v) => { const x = $('#' + id); if (x && v !== undefined) x.value = v; };
+  pon('cmDe', c.de); pon('cmPara', c.para); pon('cmCc', c.cc); pon('cmAsunto', c.asunto); pon('cmCuerpo', c.cuerpo); pon('cmFirma', c.firma); pon('cmNum', c.num); pon('cmWaTxt', c.wa);
+  if ($('#cmAlta')) $('#cmAlta').checked = !!c.alta;
+  if (Array.isArray(c.docs)) document.querySelectorAll('[data-cmdoc]').forEach(x => { x.checked = c.docs.includes(x.dataset.cmdoc); });
+  if (!R.ok) return $('#cmMsg').textContent = R.error;
+  await cmPreparar();
+  const b = document.querySelector(`#cmListo [data-act="${P.act === 'pCmOutlook' ? 'pCmOutlook' : 'pCmEnviar'}"]`), cta = (msLeer() || {}).cuenta || '';
+  if ($('#cmRes')) $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Outlook conectado${cta ? ' (' + esc(cta) + ')' : ''}</b><p>Los archivos están listos otra vez. Presiona <b>${P.act === 'pCmOutlook' ? 'Crear borrador en Outlook' : 'Enviar ahora desde Outlook'}</b> para terminar.</p></div>`;
+  if (b) { b.scrollIntoView({behavior:'smooth', block:'center'}); b.focus({preventScroll:true}); }
 }
 async function msToken() {
   const t = msLeer();
@@ -2134,7 +2177,7 @@ async function cmAccion(act, t) {
     if (!t.dataset.listo) { t.dataset.listo = '1'; t.classList.add('armed'); b.textContent = 'Presiona otra vez para enviar'; sm.textContent = 'A ' + dest.join(', ') + ' · ' + A.length + ' adjunto' + (A.length === 1 ? '' : 's');
       clearTimeout(t._tm); t._tm = setTimeout(() => { if (t.isConnected && !t.disabled) { delete t.dataset.listo; t.classList.remove('armed'); b.textContent = tx; sm.textContent = txs; } }, 6000); return; }
     clearTimeout(t._tm); delete t.dataset.listo; t.classList.remove('armed'); sm.textContent = txs; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = ''; let msg = null;
-    try { b.textContent = 'Conectando con Outlook…'; await msToken(); const cta = (msLeer() || {}).cuenta || '';
+    try { b.textContent = 'Conectando con Outlook…'; MS_ACT = act; await msToken(); const cta = (msLeer() || {}).cuenta || '';
       b.textContent = 'Preparando el correo…'; msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
       b.textContent = 'Enviando…'; await msG(`me/messages/${msg.id}/send`, {method:'POST'});
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Correo enviado${cta ? ' desde ' + esc(cta) : ''}</b>
@@ -2144,7 +2187,7 @@ async function cmAccion(act, t) {
     catch (e) { console.error(e); $('#cmMsg').textContent = ((e && e.message) || 'No se pudo enviar el correo.') + (msg ? ' El correo quedó en Borradores de tu Outlook.' : ''); }
     finally { t.disabled = false; b.textContent = tx; } return; }
   if (act === 'pCmOutlook') { const b = t.querySelector('b'), tx = b.textContent; t.disabled = true; $('#cmMsg').textContent = ''; $('#cmRes').innerHTML = '';
-    try { b.textContent = 'Conectando con Outlook…'; await msToken(); const cta = (msLeer() || {}).cuenta || '';
+    try { b.textContent = 'Conectando con Outlook…'; MS_ACT = act; await msToken(); const cta = (msLeer() || {}).cuenta || '';
       b.textContent = 'Creando el borrador…'; const msg = await msBorrador(m, A, (i, n) => { b.textContent = `Adjuntando ${i} de ${n}…`; });
       $('#cmRes').innerHTML = `<div class="cm-ok" role="status"><b>Borrador creado en tu Outlook${cta ? ' (' + esc(cta) + ')' : ''}</b>
         <p>Está en la carpeta <b>Borradores</b> con ${A.length} adjunto${A.length === 1 ? '' : 's'}. Ábrelo en Outlook, revísalo y presiona <b>Enviar</b>.${m.de && cta && m.de.toLowerCase() !== cta ? ` Ojo: se creó en ${esc(cta)}, no en ${esc(m.de)}.` : ''}</p>
@@ -2930,7 +2973,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v34';
+const VERSION_APP = 'kipu-v35';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;

@@ -2,7 +2,7 @@
 // La app (index.html) se pide primero a la red y, si no hay conexión, se usa la última copia.
 // Las bibliotecas de CDN se sirven desde la copia guardada y se renuevan en segundo plano.
 // Los datos (Supabase) nunca se guardan aquí: siempre van directo a la base.
-const VERSION = 'kipu-v34';
+const VERSION = 'kipu-v35';
 const APP = ['./', './index.html', './presentacion.js', './manifest.webmanifest', './iconos/kipu-192.png', './iconos/kipu-512.png', './iconos/apple-touch-icon.png', './audio/narracion.mp3', './reportes.js'];
 const CDN = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.hostname.endsWith('supabase.co')) return;
   if (url.origin === self.location.origin) {
     // 'no-cache': siempre se confirma con el servidor, así cada cambio publicado se ve al momento
-    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).then(r => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then(k => k.put(req, c)); } return r; })
+    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).then(r => { if (r.ok && !/[?&](code|state|error)=/.test(url.search)) { const c = r.clone(); caches.open(VERSION).then(k => k.put(req, c)); } return r; })
       .catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
     return;
   }
