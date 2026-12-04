@@ -1611,6 +1611,7 @@ function impuesto5(neta, uit) { let imp = 0, prev = 0; for (const [t, tasa] of T
 // Cálculo semanal de un trabajador (tabla FTCCP + criterios de la planilla de obra):
 // · Día trabajado = más de `umbral` horas de lunes a sábado. Días pagados = trabajados + descanso médico + feriados + reintegros.
 // · DSO y BUC no corren en días de descanso médico; movilidad y asignación escolar tampoco en feriados.
+// · La licencia sindical se considera tiempo trabajado (art. 32 TUO LRCT): no se descuenta de la asignación escolar. La movilidad sí la excluye.
 // · Tardanza = horas por debajo de la jornada en los días trabajados, descontadas a hora simple; reduce la remuneración afecta.
 // · ONP/AFP, EsSalud y SCTR sobre jornal + DSO + BUC + BAE + horas extras + domingo + vacaciones − tardanza.
 // · Renta de 5ta: proyecta lo ganado desde la fecha de ingreso (o el 1 de enero) hasta el 31/12: lo registrado en Kipu + esta semana por cada semana
@@ -1625,7 +1626,7 @@ function calcFila(o, f, cfg, fin, ctx) {
   const tarde = lab.map((x, i) => { const m = ent[i] ? leerHora(ent[i]) : null; if (m === null || !(x > um)) return 0; const t = m - hIng; return t > tol ? t : 0; });
   const tardH = lab.reduce((s, x, i) => s + (x > um && x < prog[i] ? prog[i] - x : 0), 0) + tarde.reduce((s, t) => s + t, 0) / 60;
   const med = +f.med || 0, fer = +f.fer || 0, lic = +f.lic || 0, rei = +f.rei || 0, h60 = +f.h60 || 0, h100 = +f.h100 || 0;
-  const dP = Math.min(7, dt + med + fer + lic + rei), dE = Math.max(0, dP - med), dM = Math.max(0, dP - med - fer - lic);
+  const dP = Math.min(7, dt + med + fer + lic + rei), dE = Math.max(0, dP - med), dM = Math.max(0, dP - med - fer - lic), dA = Math.max(0, dP - med - fer);
   const mes = +fin.slice(5, 7), hij = +o.hijos || 0;
   const R = {dias:dP, dt, med, fer, lic, rei, horas:r2(lab.reduce((s, x) => s + x, 0) - tarde.reduce((s, t) => s + t, 0) / 60 + domH + rei * 8), tardMin:Math.round(tardH * 60), lleg:tarde.map((t, i) => t ? DIAS[i].toLowerCase() + ' ' + ent[i] : '').filter(Boolean), domH, jbDia:JB, h60, h100,
     benef:!!cfg.benef, gratTipo:mes <= 7 ? 'Fiestas Patrias' : 'Navidad', com:o.com || 'MIXTA', hijos:hij};
@@ -1639,7 +1640,7 @@ function calcFila(o, f, cfg, fin, ctx) {
   X.indem = JB * P(cfg.indem) * dP + hora * P(cfg.indem) * (h60 + h100);
   X.vac = JB * P(cfg.vac) * dP;
   X.grat = dP > 0 ? JB * 40 / (mes <= 7 ? 7 : 5) / 30 * (dP + 1) : 0; X.bext = X.grat * P(cfg.bonExtra);
-  X.asig = hij > 0 ? JB / 12 * dM * hij : 0;
+  X.asig = hij > 0 ? JB / 12 * dA * hij : 0;
   X.tard = hora * tardH;
   const ben = R.benef ? X.indem + X.vac + X.grat + X.bext + X.asig : 0, rem = X.jb + X.dso + X.buc + X.bae + X.he + X.dom;
   X.afecto = Math.max(0, rem + X.asigFam + (R.benef ? X.vac : 0) - X.tard);
@@ -2007,7 +2008,7 @@ VIEWS.tabla = function () {
     <label class="f"><span>Un día cuenta desde (h)</span>${num('cUmb', c.umbral)}</label><label class="f"><span>Recargo por trabajo en domingo %</span>${num('cDom', c.recDom)}</label>
     <label class="f"><span>Hora de ingreso a obra</span><input id="cHent" type="time" value="${esc(c.horaEnt)}" style="width:120px"></label><label class="f"><span>Tolerancia de tardanza (min)</span>${num('cTol', c.tolTard)}</label></div>
     <p style="margin:16px 0 4px"><b>Asignaciones por hijos</b></p>
-    <p class="hint">La asignación escolar del convenio se paga siempre: 1/12 del jornal por día efectivo y por cada hijo registrado.</p>
+    <p class="hint">La asignación escolar del convenio se paga siempre: 1/12 del jornal por día efectivo y por cada hijo registrado. Los días de licencia sindical cuentan como trabajados.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cAfam" ${c.asigFam ? 'checked' : ''}> Pagar además la asignación familiar de la Ley 25129 (10% de la RMV) a quien tenga hijos</label>
     <div class="fields" style="margin-top:8px"><label class="f"><span>Asignación familiar mensual S/</span>${num('cAfm', c.asigFamMonto)}</label></div></div>
     <div class="card" style="padding:14px"><b>Descuentos y aportes</b><div class="fields" style="margin-top:8px"><label class="f"><span>ONP %</span>${num('cOnp', c.onp)}</label><label class="f"><span>CONAFOVICER %</span>${num('cCon', c.conaf)}</label>
@@ -2668,7 +2669,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v28';
+const VERSION_APP = 'kipu-v29';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
