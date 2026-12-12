@@ -752,30 +752,56 @@ function quitarFila(r) {
   if (r.coleccion === 'config') { if (r.id === 'plan') { S.plan = null; buildPlan(); } else if (r.id === 'planilla') S.cfgPla = null; else if (r.id === 'boleta') S.marca = null; else if (r.id === 'correo') S.correo = null; return; }
   if (S[r.coleccion]) { const n = {...S[r.coleccion]}; delete n[r.id]; S[r.coleccion] = n; }
 }
+// Copia local de los datos de la empresa (IndexedDB, por usuario y empresa): la app se abre al instante con la última copia
+// y la base se lee en segundo plano. Al cerrar sesión se borra.
+const CACHE_DB = (() => { let p = null; const abrir = () => p || (p = new Promise((ok, ko) => { const q = indexedDB.open('kipu-datos', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('empresas'); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }));
+  const tx = async (modo, fn) => { const db = await abrir(); return new Promise((ok, ko) => { const t = db.transaction('empresas', modo), r = fn(t.objectStore('empresas')); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); };
+  return {leer:k => tx('readonly', o => o.get(k)).catch(() => null), guardar:(k, v) => tx('readwrite', o => o.put(v, k)).catch(() => {}), vaciar:() => tx('readwrite', o => o.clear()).catch(() => {})}; })();
+const cacheKey = () => SES.user && SES.empresa ? SES.user.id + ':' + SES.empresa.id : '';
+function filasDeS() {
+  const f = [['config', 'plan', S.plan ? {cuentas:S.plan} : null], ['config', 'planilla', S.cfgPla], ['config', 'boleta', S.marca], ['config', 'correo', S.correo]].filter(x => x[2]);
+  ['asientos', 'compras', 'ventas', 'obreros', 'semanas'].forEach(c => Object.entries(S[c] || {}).forEach(([id, d]) => f.push([c, id, d])));
+  return f.map(([coleccion, id, data]) => ({coleccion, id, data}));
+}
+let tCache = 0;
+function guardarCache() { const k = cacheKey(); if (!k || S.mode === 'cache' || !S.ready) return; clearTimeout(tCache);
+  tCache = setTimeout(() => { if (cacheKey() === k) CACHE_DB.guardar(k, {t:Date.now(), filas:filasDeS()}); }, 1500); }
 async function cargarEmpresa(emp) {
   if (SES.canal) { sb.removeChannel(SES.canal); SES.canal = null; }
-  vaciarDatos(); SES.empresa = emp; S.empresa = {razon:emp.razon, ruc:emp.ruc || '', dir:emp.direccion || ''}; S.mode = ''; buildPlan(); render();
+  vaciarDatos(); SES.empresa = emp; S.empresa = {razon:emp.razon, ruc:emp.ruc || '', dir:emp.direccion || ''}; S.mode = ''; buildPlan();
+  const k = cacheKey(), copia = k && await CACHE_DB.leer(k);
+  if (SES.empresa !== emp) return;
+  if (copia && copia.filas) { copia.filas.forEach(aplicarFila); S.ready = true; S.mode = 'cache'; buildPlan(); }
+  SES.pend = []; render();
   try {
+    const filas = [];
     for (let desde = 0; ; desde += 1000) {
       const {data, error} = await sb.from('registros').select('empresa_id,coleccion,id,data').eq('empresa_id', emp.id).range(desde, desde + 999);
-      if (error) throw error; data.forEach(aplicarFila); if (data.length < 1000) break;
+      if (error) throw error; filas.push(...data); if (data.length < 1000) break;
     }
-    S.ready = true; S.mode = 'nube'; buildPlan(); render();
-  } catch (e) { S.ready = true; S.mode = 'error'; render(); toast('No se pudieron cargar los datos de la empresa. Revisa tu conexión y vuelve a entrar.'); }
+    if (SES.empresa !== emp) return;
+    const sel = S.semSel; vaciarDatos(); filas.forEach(aplicarFila);
+    (SES.pend || []).forEach(([c, id, d]) => d === null ? quitarFila({empresa_id:emp.id, coleccion:c, id}) : aplicarFila({coleccion:c, id, data:d}));   // cambios hechos mientras se leía la base
+    SES.pend = null; if (sel && S.semanas[sel]) S.semSel = sel;
+    S.ready = true; S.mode = 'nube'; buildPlan(); render(); guardarCache();
+  } catch (e) { SES.pend = null; S.ready = true; S.mode = 'error'; render();
+    toast(copia ? 'Sin conexión con la base: se muestra la última copia guardada en este dispositivo.' : 'No se pudieron cargar los datos de la empresa. Revisa tu conexión y vuelve a entrar.'); }
+  if (SES.empresa !== emp) return;
   SES.canal = sb.channel('kipu-' + emp.id)
-    .on('postgres_changes', {event:'*', schema:'public', table:'registros', filter:'empresa_id=eq.' + emp.id}, p => { if (p.eventType === 'DELETE') quitarFila(p.old); else aplicarFila(p.new); schedule(); })
+    .on('postgres_changes', {event:'*', schema:'public', table:'registros', filter:'empresa_id=eq.' + emp.id}, p => { if (p.eventType === 'DELETE') quitarFila(p.old); else aplicarFila(p.new); schedule(); guardarCache(); })
     .subscribe(st => { if (st === 'SUBSCRIBED') S.mode = 'nube'; else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') S.mode = 'error'; schedule(); });
 }
 // Escrituras: se ven al instante en pantalla y se guardan en la base de la empresa activa
 async function put(coll, id, data) {
   if (!puedeEditar()) throw {code:'lectura'};
-  S[coll] = {...S[coll], [id]:data}; schedule();
-  const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:coll, id, data}); if (error) throw error;
+  S[coll] = {...S[coll], [id]:data}; schedule(); if (SES.pend) SES.pend.push([coll, id, data]);
+  const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:coll, id, data}); if (error) throw error; guardarCache();
 }
 async function del(coll, id) {
   if (!puedeEditar()) throw {code:'lectura'};
-  const n = {...S[coll]}; delete n[id]; S[coll] = n; schedule();
-  const {error} = await sb.from('registros').delete().match({empresa_id:SES.empresa.id, coleccion:coll, id}); if (error) throw error;
+  const n = {...S[coll]}; delete n[id]; S[coll] = n; schedule(); if (SES.pend) SES.pend.push([coll, id, null]);
+  const {error} = await sb.from('registros').delete().match({empresa_id:SES.empresa.id, coleccion:coll, id}); if (error) throw error; guardarCache();
 }
 async function putConfig(key, data) {
   if (key === 'empresa') {
@@ -784,7 +810,8 @@ async function putConfig(key, data) {
   }
   if (!puedeEditar()) throw {code:'lectura'};
   if (key === 'plan') { S.plan = data.cuentas; buildPlan(); } else if (key === 'planilla') S.cfgPla = data; else if (key === 'boleta') S.marca = data; else if (key === 'correo') S.correo = data; schedule();
-  const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:'config', id:key, data}); if (error) throw error;
+  if (SES.pend) SES.pend.push(['config', key, data]);
+  const {error} = await sb.from('registros').upsert({empresa_id:SES.empresa.id, coleccion:'config', id:key, data}); if (error) throw error; guardarCache();
 }
 function failMsg(e) {
   const c = e && e.code, m = String(e && (e.message || e.msg) || '');
@@ -864,17 +891,19 @@ async function conPresentacion(pantalla) {
 }
 async function iniciarSesion(user) {
   SES.user = user;
+  const emps = pedirEmpresas();   // empresas y permisos se piden a la vez que el perfil
   const {data:p, error} = await sb.from('perfiles').select('*').eq('user_id', user.id).maybeSingle();
   if (error || !p || !p.activo) { await sb.auth.signOut({scope:'local'}); return pantallaIngreso(p && !p.activo ? 'Tu usuario está desactivado. Pide acceso al administrador.' : 'No se pudo leer tu perfil. Inténtalo de nuevo.'); }
-  SES.perfil = p; await recargarEmpresas();
+  SES.perfil = p; await recargarEmpresas(emps);
   let ult = ''; try { ult = localStorage.getItem('kipu-empresa') || ''; } catch (e) {}
   const prev = SES.empresas.find(e => e.id === ult);
   if (!esAdmin() && SES.empresas.length === 1) return entrarEmpresa(SES.empresas[0]);
   if (prev && SES.empresas.length && (sessionStorage.getItem('kipu-volver') === '1' || localStorage.getItem('kipu-ms-pend'))) return entrarEmpresa(prev);   // también al volver del inicio de sesión de Outlook
   pantallaEmpresas();
 }
-async function recargarEmpresas() {
-  const [{data:emps}, {data:mems}] = await Promise.all([sb.from('empresas').select('*').order('razon'), sb.from('miembros').select('*').eq('user_id', SES.user.id)]);
+const pedirEmpresas = () => Promise.all([sb.from('empresas').select('*').order('razon'), sb.from('miembros').select('*').eq('user_id', SES.user.id)]);
+async function recargarEmpresas(pedido) {
+  const [{data:emps}, {data:mems}] = await (pedido || pedirEmpresas());
   SES.permisos = Object.fromEntries((mems || []).map(m => [m.empresa_id, m.permiso]));
   // La base ya filtra por empresa (RLS); este filtro es una segunda barrera en la interfaz
   SES.empresas = (emps || []).filter(e => esAdmin() || (e.activo && SES.permisos[e.id]));
@@ -913,7 +942,7 @@ async function entrarEmpresa(emp) {
   ocultarAcceso(); S.view = 'inicio'; await cargarEmpresa(emp); animarEntrada(); msReanudar();
   setTimeout(sugerirInstalar, 3500);
 }
-async function salir() { try { sessionStorage.removeItem('kipu-volver'); } catch (e) {} if (SES.canal) sb.removeChannel(SES.canal); await sb.auth.signOut(); location.reload(); }
+async function salir() { try { sessionStorage.removeItem('kipu-volver'); } catch (e) {} if (SES.canal) sb.removeChannel(SES.canal); await CACHE_DB.vaciar(); await sb.auth.signOut(); location.reload(); }
 
 // Administración: empresas (con módulos) y usuarios (con su empresa y permiso)
 const ADM = {tab:'empresas', perfiles:[], miembros:[]};
@@ -1290,7 +1319,7 @@ function render() {
   if (SES.perfil) { $('#yoIni').textContent = iniciales(SES.perfil.nombre || SES.perfil.usuario); $('#yoTxt').innerHTML = `<b>${esc(SES.perfil.nombre || SES.perfil.usuario)}</b><small>${esAdmin() ? 'Administrador' : 'Usuario'} · ${esc(SES.perfil.usuario)}</small>`;
     $('#yoAdmin').hidden = !esAdmin(); $('#btnCambiar').hidden = !(esAdmin() || SES.empresas.length > 1); }
   const m = $('#modo'); m.className = 'sync ' + (S.mode === 'nube' ? 'on' : S.mode === 'error' ? 'err' : '');
-  m.innerHTML = '<i></i>' + (S.mode === 'nube' ? 'Guardado en la nube' : S.mode === 'error' ? 'Sin conexión' : 'Conectando…');
+  m.innerHTML = '<i></i>' + (S.mode === 'nube' ? 'Guardado en la nube' : S.mode === 'error' ? 'Sin conexión' : S.mode === 'cache' ? 'Actualizando…' : 'Conectando…');
   refrescarInstalar();
   const act = document.activeElement, aid = act && act.id, sel = act && act.selectionStart;
   $('#view').innerHTML = S.ready ? VIEWS[S.view]() : loading();
@@ -3252,7 +3281,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !esNativa(
 // ---------- aviso de versión nueva ----------
 // version.json se publica junto con la app. Si su versión no coincide con la de esta página, sale un banner
 // para actualizar. Funciona igual en el navegador, en la app instalada y en la app de Android.
-const VERSION_APP = 'kipu-v61';
+const VERSION_APP = 'kipu-v62';
 let avisoVersion = false;
 // Todas las ventanas y pestañas de Kipu abiertas se enteran a la vez: la que detecta la versión nueva avisa a las demás
 const CANAL_VER = 'BroadcastChannel' in window ? new BroadcastChannel('kipu-version') : null;
